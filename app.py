@@ -13,10 +13,11 @@ import json
 import socket
 import uuid
 import threading
+import sys
+import configparser
 from contextlib import contextmanager
 
 app = Flask(__name__)
-UPLOAD_ROOT = r"Z:"
 UPLOAD_STATUSES = frozenset({
     '受理', '破獲', '申訴受理', '申訴破獲', '職權通報',
     '失蹤報案', '失蹤撤尋', 'YouBike', '寵物', '非道路事故',
@@ -26,6 +27,7 @@ PROTECTION_ORDER_CASE_TYPES = {
     '暫時': '保護令聲請(暫時)',
     '通常': '保護令聲請(通常)',
     '緊急': '保護令聲請(緊急)',
+    '跟騷': '保護令聲請(跟騷)',
 }
 WINDOWS_INVALID_FILENAME_REPLACEMENTS = str.maketrans({
     '<': '＜',
@@ -79,6 +81,53 @@ def get_local_ip():
         s.close()
     return ip
 
+
+def get_external_settings_path():
+    if getattr(sys, 'frozen', False):
+        base_dir = os.path.dirname(sys.executable)
+        return os.path.join(base_dir, '_internal', 'data', 'settings.ini')
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_dir, 'data', 'settings.ini')
+
+
+def load_runtime_settings():
+    settings_path = get_external_settings_path()
+
+    if not os.path.exists(settings_path):
+        raise FileNotFoundError(f'找不到設定檔：{settings_path}')
+
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        try:
+            with open(settings_path, 'r', encoding='utf-8') as settings_file:
+                parser.read_file(settings_file)
+        except configparser.MissingSectionHeaderError:
+            with open(settings_path, 'r', encoding='utf-8') as settings_file:
+                content = settings_file.read()
+            parser.read_string('[settings]\n' + content)
+    except (configparser.Error, UnicodeDecodeError) as error:
+        raise ValueError(f'設定檔格式錯誤：{settings_path}；原因：{error}') from error
+
+    section = parser['settings'] if parser.has_section('settings') else parser.defaults()
+    required_keys = ('IP', 'port', 'upload_root')
+    missing_keys = [key for key in required_keys if not section.get(key, '').strip()]
+    if missing_keys:
+        raise ValueError(f'設定檔缺少或未填寫：{", ".join(missing_keys)}')
+
+    host_ip = section['IP'].strip()
+    upload_root = section['upload_root'].strip()
+    if host_ip.lower() == 'auto':
+        host_ip = get_local_ip()
+    try:
+        port = int(section['port'].strip())
+    except ValueError as error:
+        raise ValueError('設定檔 port 必須為整數') from error
+    if not 1 <= port <= 65535:
+        raise ValueError('設定檔 port 必須介於 1 到 65535')
+
+    return os.path.abspath(os.path.expandvars(upload_root)), host_ip, port, settings_path
+
 # 設定 log 檔案
 log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '卷宗管理.log')
 logging.basicConfig(
@@ -92,12 +141,15 @@ UPLOAD_AUDIT_LOG_PATH = os.path.join(
 )
 UPLOAD_AUDIT_LOG_MAX_BYTES = 10 * 1024 * 1024
 UPLOAD_AUDIT_LOG_BACKUP_COUNT = 10
+UPLOAD_ROOT, HOST_IP, PORT, RUNTIME_SETTINGS_PATH = load_runtime_settings()
+logging.info("已載入執行設定檔：%s", RUNTIME_SETTINGS_PATH)
+logging.info("上傳根目錄：%s；監聽 IP：%s；連接埠：%s", UPLOAD_ROOT, HOST_IP, PORT)
 
 # 等待 Z: 掛載完成，並寫入 log
 while not os.path.exists(UPLOAD_ROOT):
-    logging.warning("外接硬碟 Z: 尚未掛載，5 秒後重試。")
+    logging.warning("上傳根目錄尚未掛載或不存在：%s，5 秒後重試。", UPLOAD_ROOT)
     time.sleep(5)
-logging.info("外接硬碟 Z: 已掛載，程式繼續執行。")
+logging.info("上傳根目錄已就緒，程式繼續執行。")
 
 # 檢查是否有年度清冊資料庫，否則自data資料夾複製範本資料庫，並更改檔名
 def ensure_year_db(year_folder, roc_year):  
@@ -486,10 +538,13 @@ def index():
         case_types = json.load(f)
     with open(os.path.join(data_dir, 'messages.json'), encoding='utf-8') as f:
         messages = json.load(f)
+    with open(os.path.join(data_dir, 'name.json'), encoding='utf-8') as f:
+        names = json.load(f)
     return render_template(
         'upload.html',
         case_types=case_types,
-        messages=messages
+        messages=messages,
+        names=names
     )
 
 @app.route('/upload', methods=['POST'])
@@ -749,7 +804,6 @@ def upload():
 if __name__ == '__main__':
     try:
         recover_pending_uploads()
-        host_ip = get_local_ip()
-        app.run(debug=False, host=host_ip, port=5000)
+        app.run(debug=False, host=HOST_IP, port=PORT)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)

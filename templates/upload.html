@@ -62,7 +62,7 @@
             display: flex;
             justify-content: center;
             gap: 5px;
-            margin-bottom: 0;
+            margin-bottom: 6px;
         }
         fieldset.radio-group {
             width: 200px;
@@ -90,6 +90,11 @@
             text-align: center;
             gap: 2px;
         }
+        .section-reminder {
+            color: rgb(211, 47, 47);
+            font-size: 11pt;
+            margin-bottom: 8px;
+        }
         .protection-order-radio-label {
             align-items: flex-start;
             text-align: left;
@@ -102,6 +107,7 @@
         }
         #protection-order-type-options {
             display: flex;
+            flex-wrap: wrap;
             gap: 16px;
             margin-bottom: 10px;
         }
@@ -241,6 +247,7 @@
         <div class="radio-row">
             <fieldset class="radio-group">
                 <legend>刑案/社維：</legend>
+                <label class="section-reminder"><strong>*有開案管時勾選*</strong></label>
                 <label class="radio-label"><input type="radio" name="status" value="受理" required>發生</label>
                 <label class="radio-label"><input type="radio" name="status" value="破獲">破獲</label>
                 <div style="display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 10px;">
@@ -257,6 +264,7 @@
             </fieldset>
             <fieldset class="radio-group">
                 <legend>婦幼案類：</legend>
+                <label class="section-reminder"><strong>*無開案管時勾選*</strong></label>
                 <label class="radio-label"><input type="radio" name="status" value="申訴受理"> 性騷申訴受理</label>
                 <label class="radio-label"><input type="radio" name="status" value="申訴破獲"> 性騷申訴破獲</label>
                 <label class="radio-label protection-order-radio-label"><input type="radio" name="status" value="職權通報"><span>職權通報<br>(無聲請保護令)</span></label>
@@ -299,6 +307,7 @@
                 <label class="radio-label"><input type="radio" name="protection_order_type" id="protection_order_type_temporary" value="暫時">暫時</label>
                 <label class="radio-label"><input type="radio" name="protection_order_type" value="通常">通常</label>
                 <label class="radio-label"><input type="radio" name="protection_order_type" value="緊急">緊急</label>
+                <label class="radio-label"><input type="radio" name="protection_order_type" value="跟騷">跟騷保護令</label>
             </div>
         </div>
 
@@ -318,10 +327,18 @@
         </label>
 
         <label for="main_officer" data-required="*">主辦人</label>
-        <input type="text" name="main_officer" required>
+        <select id="main_officer" name="main_officer" class="chosen-select" data-placeholder="請選擇" multiple required>
+            {% for name in names %}
+                <option value="{{ name }}">{{ name }}</option>
+            {% endfor %}
+        </select>
 
         <label for="co_officer">協辦人</label>
-        <input type="text" name="co_officer">
+        <select id="co_officer" name="co_officer" class="chosen-select" data-placeholder="請選擇" multiple>
+            {% for name in names %}
+                <option value="{{ name }}">{{ name }}</option>
+            {% endfor %}
+        </select>
 
         <label for="note">備註</label>
         <input type="text" name="note" placeholder="單一窗口(分局所別)、酒駕車號、酒測值(X mg/L)、毒品種類"
@@ -354,47 +371,63 @@
         const protectionOrderCaseTypeByKind = {
             '暫時': '保護令聲請(暫時)',
             '通常': '保護令聲請(通常)',
-            '緊急': '保護令聲請(緊急)'
+            '緊急': '保護令聲請(緊急)',
+            '跟騷': '保護令聲請(跟騷)'
         };
-        let autoAddedProtectionOrderCaseType = null;
+        let autoAddedProtectionOrderCaseTypes = [];
 
         function updateProtectionOrderTypeVisibility() {
             const isRequired = protectionOrderCheckbox.checked || protectionOrderNoticeRadio.checked;
+            const womenChildCheckbox = document.getElementById('is_women_child');
             protectionOrderTypeSection.hidden = !isRequired;
             protectionOrderTypeLabel.setAttribute('data-required', isRequired ? '*' : '');
+
+            if (isRequired) {
+                womenChildCheckbox.checked = true;
+                womenChildCheckbox.disabled = true;
+            } else {
+                womenChildCheckbox.checked = false;
+                womenChildCheckbox.disabled = false;
+            }
 
             if (!isRequired) {
                 document.querySelectorAll('input[name="protection_order_type"]').forEach(function(radio) {
                     radio.checked = false;
                 });
-                if (autoAddedProtectionOrderCaseType) {
+                if (autoAddedProtectionOrderCaseTypes.length) {
                     const selectedCaseTypes = $('#case_type').val() || [];
                     $('#case_type').val(
                         selectedCaseTypes.filter(function(caseType) {
-                            return caseType !== autoAddedProtectionOrderCaseType;
+                            return !autoAddedProtectionOrderCaseTypes.includes(caseType);
                         })
                     ).trigger('chosen:updated');
-                    autoAddedProtectionOrderCaseType = null;
+                    autoAddedProtectionOrderCaseTypes = [];
                 }
             }
         }
 
         protectionOrderCheckbox.addEventListener('change', updateProtectionOrderTypeVisibility);
+        protectionOrderNoticeRadio.addEventListener('change', updateProtectionOrderTypeVisibility);
         document.querySelectorAll('input[name="protection_order_type"]').forEach(function(radio) {
             radio.addEventListener('change', function() {
                 const caseType = protectionOrderCaseTypeByKind[this.value];
                 let selectedCaseTypes = $('#case_type').val() || [];
-                if (autoAddedProtectionOrderCaseType &&
-                        autoAddedProtectionOrderCaseType !== caseType) {
-                    selectedCaseTypes = selectedCaseTypes.filter(function(selectedCaseType) {
-                        return selectedCaseType !== autoAddedProtectionOrderCaseType;
-                    });
+                selectedCaseTypes = selectedCaseTypes.filter(function(selectedCaseType) {
+                    return !autoAddedProtectionOrderCaseTypes.includes(selectedCaseType);
+                });
+                autoAddedProtectionOrderCaseTypes = [];
+                const caseTypesToAdd = [caseType];
+                if (this.value === '跟騷') {
+                    caseTypesToAdd.unshift('跟蹤騷擾防制法');
                 }
-                if (!selectedCaseTypes.includes(caseType)) {
-                    selectedCaseTypes.push(caseType);
-                    autoAddedProtectionOrderCaseType = caseType;
-                } else {
-                    autoAddedProtectionOrderCaseType = null;
+                caseTypesToAdd.forEach(function(caseTypeToAdd) {
+                    if (!selectedCaseTypes.includes(caseTypeToAdd)) {
+                        selectedCaseTypes.push(caseTypeToAdd);
+                        autoAddedProtectionOrderCaseTypes.push(caseTypeToAdd);
+                    }
+                });
+                if (protectionOrderCheckbox.checked) {
+                    document.getElementById('is_women_child').checked = true;
                 }
 
                 $('#case_type').val(selectedCaseTypes).trigger('chosen:updated');
@@ -471,6 +504,10 @@
                     $('#case_type_chosen').removeClass('chosen-readonly');
                     $('#case_type').val([]).trigger("chosen:updated");
                 }
+                document.querySelectorAll('input[name="protection_order_type"]').forEach(function(radio) {
+                    radio.checked = false;
+                });
+                autoAddedProtectionOrderCaseTypes = [];
                 updateProtectionOrderTypeVisibility();
             });
         });
@@ -561,6 +598,9 @@
                 return;
             }
             const formData = new FormData(form);
+            ['main_officer', 'co_officer'].forEach(function(fieldName) {
+                formData.set(fieldName, formData.getAll(fieldName).join('、'));
+            });
             const status = formData.get('status');
             const victim = formData.get('victim').trim();
             const suspect = (formData.get('suspect') || '').trim();
