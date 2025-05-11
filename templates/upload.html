@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>和平所上傳卷宗</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            width: 400px;
+            margin: auto;
+            padding: 20px;
+        }
+        label, input, button, select {
+            display: block;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        input[type="radio"] {
+            display: inline;
+            width: auto;
+        }
+        .radio-group label {
+            display: inline;
+            margin-right: 10px;
+        }
+        #progress {
+            height: 20px;
+            background-color: #ccc;
+        }
+        #progress-bar {
+            height: 100%;
+            background-color: green;
+            width: 0%;
+            color: white;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <center><h1>和平所 上傳卷宗</h1></center>
+    <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
+        <center>
+        <div class="radio-group">
+            <label><input type="radio" name="status" value="受理" required> 受理</label>
+            <label><input type="radio" name="status" value="破獲"> 破獲</label>
+            <label><input type="radio" name="status" value="家暴、保護令(不含刑案)"> 家暴、保護令(不含刑案)</label>
+        </div>
+        </center>
+        <label for="date">受理/破獲日期（如：1140429）</label>
+        <input type="text" name="date" required>
+
+        <label for="victim">被害(報案)人</label>
+        <input type="text" name="victim">
+
+        <label for="suspect">嫌疑(相對)人</label>
+        <input type="text" name="suspect">
+
+        <label for="case_type">案類</label>
+        <input type="text" name="case_type" required>
+
+        <label for="location">發生/破獲地點</label>
+        <input type="text" name="location" required>
+
+        <label for="main_officer">主辦人</label>
+        <input type="text" name="main_officer" required>
+
+        <label for="co_officer">協辦人（可空白）</label>
+        <input type="text" name="co_officer">
+
+        <label for="file">選擇檔案</label>
+        <input type="file" name="file" required>
+
+        <button type="submit">上傳卷宗</button>
+    </form>
+
+    {% if message %}
+        <p>{{ message }}</p>
+    {% endif %}
+
+    <div id="progress">
+        <div id="progress-bar">0%</div>
+    </div>
+
+    <script>
+        const form = document.getElementById('upload-form');
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+
+            const formData = new FormData(form);
+            const status = formData.get('status');
+            const victim = formData.get('victim').trim();
+            const suspect = formData.get('suspect').trim();
+            const dateStr = formData.get('date').trim();
+
+            if (status === '受理' && victim === '') {
+                alert('❌ 被害人欄位不得為空');
+                return;
+            }
+            if (status === '破獲' && suspect === '') {
+                alert('❌ 嫌疑人欄位不得為空');
+                return;
+            }
+
+            // 日期格式檢查
+            if (!/^\d{7}$/.test(dateStr)) {
+                alert('❌ 日期格式錯誤，請輸入 3 位數年份 + 2 位數月份 + 2 位數日期（例如：1140429）');
+                return;
+            }
+            const year = parseInt(dateStr.slice(0, 3), 10) + 1911;
+            const month = parseInt(dateStr.slice(3, 5), 10);
+            const day = parseInt(dateStr.slice(5, 7), 10);
+            const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+            const daysInMonth = [31, (isLeapYear ? 29 : 28), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+            if (month < 1 || month > 12) {
+                alert('❌ 月份必須是 01 到 12');
+                return;
+            }
+            if (day < 1 || day > daysInMonth[month - 1]) {
+                alert(`❌ ${month} 月沒有 ${day} 日`);
+                return;
+            }
+
+            const xhr = new XMLHttpRequest();
+            const progressBar = document.getElementById('progress-bar');
+
+            xhr.open('POST', '/upload', true);
+            xhr.upload.onprogress = function (e) {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    progressBar.style.width = percent + '%';
+                    progressBar.textContent = percent + '%';
+                }
+            };
+
+            xhr.onload = function () {
+                const res = JSON.parse(xhr.responseText);
+                if (xhr.status === 200 && res.success) {
+                    alert('✅ ' + res.message);
+                    progressBar.style.width = '100%';
+                    progressBar.textContent = '100%';
+                    form.reset();
+                } else {
+                    alert('❌ ' + res.message);
+                }
+            };
+
+            xhr.send(formData);
+        });
+    </script>
+</body>
+</html>
