@@ -42,7 +42,7 @@ def upload():
     co_officer = data.get('co_officer', '')
     status = data['status']
     relation_person = data.get('relation_person', '')
-    is_women_child = data.get('is_women_child', '')  # 若有勾選為 'V'，否則為空字串
+    is_women_child = data.get('is_women_child', '')  # 若有勾選為 'V，否則為空字串
 
     if status == '受理' and not victim:
         return jsonify({'success': False, 'message': '被害(報案)人欄位不得為空'})
@@ -58,75 +58,107 @@ def upload():
     month = date[3:5]
     year_folder = f"{roc_year}年度"
     month_folder = f"{month}月份"
-    name_part = victim if status == '受理' else suspect
-    file_folder_name = f"{date} {name_part} {case_type}"
 
-    # 讓所有「其他案類」都放在同一個資料夾
+    # 讓所有「其他案類」都放在同一個資料夾，並依子案類再分資料夾
     if status in ['YouBike', '寵物', '非道路事故', '其他案類']:
         folder_status = '其他案類'
-    elif status.startswith('失蹤'):
+        # 依據 status 再細分子資料夾
+        if status == 'YouBike':
+            sub_folder = 'YouBike'
+        elif status == '寵物':
+            sub_folder = '寵物'
+        elif status == '非道路事故':
+            sub_folder = '非道路事故'
+        else:
+            sub_folder = '其他'
+    elif status == '失蹤-報案':
         folder_status = '失蹤人口'
+        sub_folder = '報案'
+    elif status == '失蹤-撤尋':
+        folder_status = '失蹤人口'
+        sub_folder = '撤尋'
+    elif status in ['申訴受理', '申訴破獲', '職權通報']:
+        folder_status = '婦幼案類'
+        sub_folder = status  # 直接用子案類名稱
     else:
         folder_status = status
+        sub_folder = ''
 
-    dest_folder = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, file_folder_name)
-    os.makedirs(dest_folder, exist_ok=True)
-
-    excel_name = f"{roc_year}{month}{status}清冊.xlsx"
-    excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, status, excel_name)
-
-    # 檢查清冊檔案是否被鎖定
-    if is_file_locked(excel_path):
-        return jsonify({'success': False, 'message': '⚠️ 清冊檔案目前被開啟中，請先關閉後再重試'})
-
-    # 儲存檔案並更新清冊
-    filename = secure_filename(file.filename)
-    ext = os.path.splitext(filename)[1]
-
+    # 產生檔案與資料夾名稱
+    ext = os.path.splitext(file.filename)[1]
     if status == '失蹤-報案':
-        # 失蹤人口：「日期 被害(報案)人所報關係(被協尋)人失蹤案」
-        new_file_name = f"{date} {victim}所報{relation_person}失蹤案{ext}"
+        folder_file_base = f"{date} {victim}所報{relation_person}失蹤案"
+        new_file_name = f"{folder_file_base}{ext}"
     elif status == '失蹤-撤尋':
-        # 撤尋：「日期 關係(被協尋)尋獲案」
-        new_file_name = f"{date} {relation_person}尋獲案{ext}"
+        folder_file_base = f"{date} {relation_person}尋獲案"
+        new_file_name = f"{folder_file_base}{ext}"
     elif status == 'YouBike':
-        # Youbike遺失：「日期 被害(報案)人所報YouBike遺失案」
-        new_file_name = f"{date} {victim}所報YouBike遺失案{ext}"
+        folder_file_base = f"{date} {victim}所報YouBike遺失案"
+        new_file_name = f"{folder_file_base}{ext}"
     elif status == '寵物':
-        # 寵物：「日期 被害(報案)人所報寵物拾獲/遺失案」
-        new_file_name = f"{date} {victim}所報寵物拾獲/遺失案{ext}"
+        folder_file_base = f"{date} {victim}所報寵物拾獲、遺失案"
+        new_file_name = f"{folder_file_base}{ext}"
     elif status == '非道路事故':
-        # 非道路事故：「日期 被害(報案)人所報非道路事故案」
-        new_file_name = f"{date} {victim}非道路事故案{ext}"
+        folder_file_base = f"{date} {victim}所報非道路事故案"
+        new_file_name = f"{folder_file_base}{ext}"
     elif status == '其他案類':
-        # 失蹤人口命名：「日期 被害(報案)人所報其他類案」
-        new_file_name = f"{date} {victim}所報其他類案{ext}"
+        folder_file_base = f"{date} {victim}所報其他類案"
+        new_file_name = f"{folder_file_base}{ext}"
+    elif status == '受理':
+        folder_file_base = f"{date} {victim}所報{case_type}"
+        new_file_name = f"{folder_file_base}{ext}"
+    elif status == '破獲':
+        folder_file_base = f"{date} {suspect}所犯{case_type}"
+        new_file_name = f"{folder_file_base}{ext}"
     else:
-        # 其他案件維持原本命名
         name_part = victim if status == '受理' else suspect
-        new_file_name = f"{date} {name_part} {case_type}{ext}"
+        folder_file_base = f"{date} {name_part} {case_type}"
+        new_file_name = f"{folder_file_base}{ext}"
+
+    file_folder_name = folder_file_base
+
+    # 統一建立子資料夾
+    if status in ['受理', '破獲']:
+        dest_folder = os.path.join(UPLOAD_ROOT, year_folder, month_folder, '刑案、社維', folder_status, file_folder_name)
+    else:
+        if sub_folder:
+            dest_folder = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, sub_folder, file_folder_name)
+        else:
+            dest_folder = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, file_folder_name)
+    os.makedirs(dest_folder, exist_ok=True)
 
     dest_path = os.path.join(dest_folder, new_file_name)
 
     count = 1
     while os.path.exists(dest_path):
-        if status == '失蹤人口':
-            new_file_name = f"{date} {victim}所報{relation_person}失蹤案({count}){ext}"
-        else:
-            new_file_name = f"{date} {name_part} {case_type} ({count}){ext}"
+        new_file_name = f"{folder_file_base} ({count}){ext}"
         dest_path = os.path.join(dest_folder, new_file_name)
         count += 1
 
-        new_file_name = f"{date} {name_part} {case_type}{ext}"
-        dest_path = os.path.join(dest_folder, new_file_name)
-
-        count = 1
-        while os.path.exists(dest_path):
-            new_file_name = f"{date} {name_part} {case_type} ({count}){ext}"
-            dest_path = os.path.join(dest_folder, new_file_name)
-            count += 1
-
     file.save(dest_path)
+
+    # 清冊路徑
+    if status in ['受理', '破獲']:
+        excel_name = f"{roc_year}{month}{status}清冊.xlsx"
+        excel_path = os.path.join(
+            UPLOAD_ROOT, year_folder, month_folder, '刑案、社維', status, excel_name
+        )
+    elif folder_status == '失蹤人口':
+        excel_name = f"{roc_year}{month}失蹤人口清冊.xlsx"
+        excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, excel_name)
+    elif folder_status == '其他案類' and sub_folder:
+        excel_name = f"{roc_year}{month}{sub_folder}清冊.xlsx"
+        excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, sub_folder, excel_name)
+    elif folder_status == '婦幼案類' and sub_folder in ['申訴受理', '申訴破獲', '職權通報']:
+        excel_name = f"{roc_year}{month}{sub_folder}清冊.xlsx"
+        excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, sub_folder, excel_name)
+    else:
+        excel_name = f"{roc_year}{month}{status}清冊.xlsx"
+        excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, excel_name)
+
+    # 檢查清冊檔案是否被鎖定
+    if is_file_locked(excel_path):
+        return jsonify({'success': False, 'message': '⚠️ 清冊檔案目前被開啟中，請先關閉後再重試'})
 
     headers = ["受理/破獲日期", "案件狀態", "案類", "婦幼案件", "被害(報案)人", "嫌疑(相對)人", "關係(被協尋)人", "主辦人", "協辦人", "地點", "上傳時間", "檔案名稱"]
 
@@ -158,4 +190,4 @@ def upload():
     return jsonify({'success': True, 'message': '上傳成功'})
 
 if __name__ == '__main__':
-    app.run(debug=True, host='127.0.0.1')
+    app.run(debug=True, host='127.0.0.1', port=5000)
