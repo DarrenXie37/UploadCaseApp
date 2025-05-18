@@ -108,9 +108,10 @@
             </fieldset>
             <fieldset class="radio-group">
                 <legend>其他案類：</legend>
-                <label class="radio-label" center-radio-label><input type="radio" name="status" value="YouBike"> YouBike</label>
+                <label class="radio-label"><input type="radio" name="status" value="YouBike"> YouBike</label>
                 <label class="radio-label"><input type="radio" name="status" value="寵物">寵物</label>
                 <label class="radio-label"><input type="radio" name="status" value="非道路事故">非道路事故</label>
+                <label class="radio-label"><input type="radio" name="status" value="其他-失車">失車(其他案類)</label>
                 <label class="radio-label"><input type="radio" name="status" value="其他案類">其他</label>
             </fieldset>
         </div>
@@ -123,9 +124,10 @@
         </label>
         <br>
         <label for="date">受理 / 破獲日期</label>
-        <input type="text" name="date" required placeholder="1140515"
-        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='1140515';}">
-
+        <br>
+        <input type="date" id="date_picker" style="margin-bottom:10px;">
+        <input type="hidden" name="date" id="date" required>
+        <br>
         <label for="victim">被害(報案)人</label>
         <input type="text" name="victim" placeholder="如：王小明、李小華"
         onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='王小明、李小華';}">
@@ -168,10 +170,20 @@
         document.querySelectorAll('input[name="status"]').forEach(function(radio) {
             radio.addEventListener('change', function() {
                 const caseTypeInput = document.querySelector('input[name="case_type"]');
+                const womenChildCheckbox = document.getElementById('is_women_child');
+                // 1. radio 變更時自動取消勾選
+                womenChildCheckbox.checked = false;
+                // 2. 只有「發生」「破獲」時啟用，否則 disable
+                if (this.value === '受理' || this.value === '破獲') {
+                    womenChildCheckbox.disabled = false;
+                } else {
+                    womenChildCheckbox.disabled = true;
+                }
+
                 if (this.value.startsWith('失蹤')) {
                     caseTypeInput.value = '失蹤人口';
                     caseTypeInput.readOnly = true;
-                } else if (['YouBike', '寵物', '非道路事故', '其他案類'].includes(this.value)) {
+                } else if (['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(this.value)) {
                     const label = this.parentElement.textContent.trim();
                     caseTypeInput.value = label;
                     caseTypeInput.readOnly = true;
@@ -182,8 +194,34 @@
                 }
             });
         });
+        document.getElementById('date_picker').addEventListener('change', function() {
+            const val = this.value; // yyyy-mm-dd
+            if(val) {
+                const [y, m, d] = val.split('-');
+                const roc = (parseInt(y, 10) - 1911).toString().padStart(3, '0');
+                document.getElementById('date').value = `${roc}${m}${d}`;
+            }
+        });
+        window.addEventListener('DOMContentLoaded', function() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('date_picker').value = `${yyyy}-${mm}-${dd}`;
+        });
         form.addEventListener('submit', function (e) {
             e.preventDefault();
+            // 轉換 datepicker 為民國年格式
+            const datePickerVal = document.getElementById('date_picker').value; // yyyy-mm-dd
+            if (datePickerVal) {
+                const [y, m, d] = datePickerVal.split('-');
+                const roc = (parseInt(y, 10) - 1911).toString().padStart(3, '0');
+                document.getElementById('date').value = `${roc}${m}${d}`;
+            } else {
+                alert('❌ 請選擇日期');
+                e.preventDefault();
+                return;
+            }
 
             const formData = new FormData(form);
             const status = formData.get('status');
@@ -191,6 +229,31 @@
             const suspect = formData.get('suspect').trim();
             const relation_person = formData.get('relation_person').trim();
             const dateStr = formData.get('date').trim();
+
+            // 非法字元檢查函式
+            function hasInvalidChar(str) {
+                // 只允許中英文、日文、數字、空白、常見標點（不允許 / 和 \）
+                return /[\\\/]|[^a-zA-Z0-9\u4e00-\u9fa5\u3040-\u30ff\u31f0-\u31ff\u3000-\u303f\s，。、．,.;:!?「」『』“”‘’"'\(\)\[\]\{\}《》〈〉———…\-～~]/.test(str);
+            }
+
+            // 檢查所有欄位
+            const fieldsToCheck = [
+                {name: 'victim', label: '被害(報案)人'},
+                {name: 'suspect', label: '嫌疑(相對)人'},
+                {name: 'relation_person', label: '關係(被協尋)人'},
+                {name: 'case_type', label: '案類'},
+                {name: 'location', label: '發生/破獲地點'},
+                {name: 'main_officer', label: '主辦人'},
+                {name: 'co_officer', label: '協辦人'}
+            ];
+
+            for (const field of fieldsToCheck) {
+                const val = formData.get(field.name) ? formData.get(field.name).trim() : '';
+                if (hasInvalidChar(val)) {
+                    alert(`❌ ${field.label} 含有非法字元，請重新輸入`);
+                    return;
+                }
+            }
 
             // 驗證邏輯
             if (status === '受理' && victim === '') {
@@ -209,10 +272,6 @@
                 alert('❌ 失蹤人口必須填寫被害(報案)人及關係(被協尋)人');
                 return;
             }
-            if (status === '其他(二聯單)' && victim === '') {
-                alert('❌ 其他(二聯單)必須填寫被害(報案)人');
-                return;
-            }
             if (status === '申訴受理' && victim === '') {
                 alert('❌ 申訴受理必須填寫被害(報案)人');
                 return;
@@ -223,6 +282,13 @@
             }
             if (status === '職權通報' && (victim === '' || suspect === '')) {
                 alert('❌ 職權通報必須填寫被害(報案)人及嫌疑(相對)人');
+                return;
+            }
+            if (
+                ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(status) &&
+                victim === ''
+            ) {
+                alert('❌ 其他案類必須填寫被害(報案)人');
                 return;
             }
 

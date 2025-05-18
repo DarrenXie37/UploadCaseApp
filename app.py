@@ -44,6 +44,7 @@ def upload():
     relation_person = data.get('relation_person', '')
     is_women_child = data.get('is_women_child', '')  # 若有勾選為 'V，否則為空字串
 
+    # 檢查必要欄位：被害(報案)人、嫌疑(相對)人、關係(被協尋)人
     if status == '受理' and not victim:
         return jsonify({'success': False, 'message': '被害(報案)人欄位不得為空'})
     if status == '破獲' and not suspect:
@@ -52,6 +53,8 @@ def upload():
         return jsonify({'success': False, 'message': '失蹤人口必須填寫被害(報案)人及關係(被協尋)人'})
     if status == '其他(二聯單)' and not victim:
         return jsonify({'success': False, 'message': '其他(二聯單)必須填寫被害(報案)人'})
+    if status in ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'] and not victim:
+        return jsonify({'success': False, 'message': '其他案類必須填寫被害(報案)人'})
 
     # 定義清冊的檔案路徑
     roc_year = date[:3]
@@ -60,7 +63,7 @@ def upload():
     month_folder = f"{month}月份"
 
     # 讓所有「其他案類」都放在同一個資料夾，並依子案類再分資料夾
-    if status in ['YouBike', '寵物', '非道路事故', '其他案類']:
+    if status in ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類']:
         folder_status = '其他案類'
         # 依據 status 再細分子資料夾
         if status == 'YouBike':
@@ -69,6 +72,8 @@ def upload():
             sub_folder = '寵物'
         elif status == '非道路事故':
             sub_folder = '非道路事故'
+        elif status == '其他-失車':
+            sub_folder = '其他-失車'
         else:
             sub_folder = '其他'
     elif status == '失蹤-報案':
@@ -84,7 +89,7 @@ def upload():
         folder_status = status
         sub_folder = ''
 
-    # 產生檔案與資料夾名稱
+    # 產生案件與案件資料夾名稱
     ext = os.path.splitext(file.filename)[1]
     if status == '失蹤-報案':
         folder_file_base = f"{date} {victim}所報{relation_person}失蹤案"
@@ -117,7 +122,12 @@ def upload():
         folder_file_base = f"{date} {suspect}所犯{case_type}"
         new_file_name = f"{folder_file_base}{ext}"
     elif status == '職權通報':
-        folder_file_base = f"{date} {victim}受{case_type}案"
+        # 如果 case_type 最後一個字是「案」，就去掉
+        case_type_str = case_type[:-1] if case_type.endswith('案') else case_type
+        folder_file_base = f"{date} {victim}受{case_type_str}案"
+        new_file_name = f"{folder_file_base}{ext}"
+    elif status == '其他-失車':
+        folder_file_base = f"{date} {victim}所報{case_type}"
         new_file_name = f"{folder_file_base}{ext}"
 
     file_folder_name = folder_file_base
