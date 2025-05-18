@@ -110,9 +110,14 @@ def upload():
     elif status == '破獲':
         folder_file_base = f"{date} {suspect}所犯{case_type}"
         new_file_name = f"{folder_file_base}{ext}"
-    else:
-        name_part = victim if status == '受理' else suspect
-        folder_file_base = f"{date} {name_part} {case_type}"
+    elif status == '申訴受理':
+        folder_file_base = f"{date} {victim}所報{case_type}"
+        new_file_name = f"{folder_file_base}{ext}"
+    elif status == '申訴破獲':
+        folder_file_base = f"{date} {suspect}所犯{case_type}"
+        new_file_name = f"{folder_file_base}{ext}"
+    elif status == '職權通報':
+        folder_file_base = f"{date} {victim}受{case_type}案"
         new_file_name = f"{folder_file_base}{ext}"
 
     file_folder_name = folder_file_base
@@ -156,9 +161,16 @@ def upload():
         excel_name = f"{roc_year}{month}{status}清冊.xlsx"
         excel_path = os.path.join(UPLOAD_ROOT, year_folder, month_folder, folder_status, excel_name)
 
-    # 檢查清冊檔案是否被鎖定
+    # 檢查月清冊檔案是否被鎖定
     if is_file_locked(excel_path):
-        return jsonify({'success': False, 'message': '⚠️ 清冊檔案目前被開啟中，請先關閉後再重試'})
+        return jsonify({'success': False, 'message': '⚠️ 月清冊檔案目前被開啟中，請先關閉後再重試'})
+
+    # 年度總清冊路徑
+    year_excel_path = os.path.join(UPLOAD_ROOT, year_folder, f"{roc_year}年度總清冊.xlsx")
+
+    # 檢查年度總清冊檔案是否被鎖定
+    if is_file_locked(year_excel_path):
+        return jsonify({'success': False, 'message': '⚠️ 年度總清冊檔案目前被開啟中，請先關閉後再重試'})
 
     headers = ["受理/破獲日期", "案件狀態", "案類", "婦幼案件", "被害(報案)人", "嫌疑(相對)人", "關係(被協尋)人", "主辦人", "協辦人", "地點", "上傳時間", "檔案名稱"]
 
@@ -186,6 +198,41 @@ def upload():
     ws.cell(row=ws.max_row, column=12).style = "Hyperlink"
 
     wb.save(excel_path)
+
+    # 年度總清冊
+    year_headers = [
+        "受理/破獲日期", "案類", "案件狀態", "案類", "婦幼案件", "被害(報案)人", "嫌疑(相對)人",
+        "關係(被協尋)人", "主辦人", "協辦人", "地點", "上傳時間", "檔案名稱"
+    ]
+    year_excel_path = os.path.join(UPLOAD_ROOT, year_folder, f"{roc_year}年度總清冊.xlsx")
+
+    if folder_status in ['婦幼案類', '失蹤人口', '其他案類']:
+        parent_case_type = folder_status
+    else:
+        parent_case_type = '刑案、社維'
+
+    year_row = [
+        date, parent_case_type, status, case_type, is_women_child, victim, suspect, relation_person,
+        main_officer, co_officer, location,
+        datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        new_file_name
+    ]
+
+    if os.path.exists(year_excel_path):
+        ywb = load_workbook(year_excel_path)
+        yws = ywb.active
+    else:
+        ywb = Workbook()
+        yws = ywb.active
+        yws.append(year_headers)
+        for col in range(1, len(year_headers) + 1):
+            yws.cell(row=1, column=col).font = Font(bold=True)
+
+    yws.append(year_row)
+    year_link_path = os.path.relpath(dest_path, os.path.dirname(year_excel_path))
+    yws.cell(row=yws.max_row, column=13).hyperlink = year_link_path
+    yws.cell(row=yws.max_row, column=13).style = "Hyperlink"
+    ywb.save(year_excel_path)
 
     return jsonify({'success': True, 'message': '上傳成功'})
 
