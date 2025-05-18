@@ -5,20 +5,47 @@
     <title>和平所上傳卷宗</title>
     <style>
         body {
-            font-family: sans-serif;
+            font-family: "Segoe UI", "微軟正黑體", Arial, sans-serif;
             width: 700px;
             margin: auto;
             padding: 5px;
+            background: #f5f7fa;
+        }
+        form {
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 20px 20px 20px 20px;
+            margin-top: 20px;
         }
         input[type="text"],
+        input[type="date"],
         input[type="file"],
         button,
         select {
             display: block;
             width: 100%;
             margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 5px;
+            border: 1px solid #bbb;
+            font-size: 15px;
+            box-sizing: border-box;
         }
-
+        button[type="submit"] {
+            background: #1976d2;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            padding: 10px 0;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button[type="submit"]:hover {
+            background: #1565c0;
+        }
         /* 讓 radio/checkbox 相關 label 維持左右排列 */
         .radio-label,
         .center-checkbox-label {
@@ -37,15 +64,20 @@
             margin-bottom: 0;
         }
         fieldset.radio-group {
-            width: 200px; /* 依最長字串調整，必要時可再加大 */
+            width: 200px;
             min-width: 0;
             margin-bottom: 0;
             padding: 10px;
             box-sizing: border-box;
             text-align: center;
+            background: #f0f4f8;
+            border: 1px solid #d0d7de;
+            border-radius: 8px;
         }
         legend {
-            font-size: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #1976d2;
             text-align: left;
         }
         .radio-label {
@@ -68,23 +100,53 @@
             gap: 2px;
         }
         #progress {
-            height: 20px;
-            background-color: #ccc;
+            height: 22px;
+            background-color: #e0e0e0;
+            border-radius: 12px;
+            margin-top: 20px;
+            overflow: hidden;
         }
         #progress-bar {
             height: 100%;
-            background-color: green;
-            width: 0%;
-            color: white;
+            background: linear-gradient(90deg, #42a5f5, #1976d2);
+            border-radius: 12px 0 0 12px;
+            color: #fff;
+            font-weight: bold;
             text-align: center;
+            transition: width 0.3s;
+            width: 0%;
         }
-        .center-radio-label {
-            justify-content: center !important;
+        .text {
+            color: #d32f2f !important;
+            background: #fff3f3;
+            border-left: 4px solid #d32f2f;
+            padding: 6px 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+        }
+        @media (max-width: 600px) {
+            body, form {
+                width: 100% !important;
+                padding: 5px !important;
+            }
+            form {
+                padding: 10px !important;
+            }
+            fieldset.radio-group {
+                width: 100% !important;
+                min-width: 0 !important;
+            }
+        }
+        label[for]:after {
+            content: attr(data-required);
+            color: red;
+            margin-left: 2px;
+            font-weight: bold;
         }
     </style>
 </head>
 <body>
-    <center><h1>和平所 上傳卷宗</h1></center>
+    <center><h1 style="margin-top:10px;margin-bottom:10px;font-size:2em;font-weight:bold;">和平所 卷宗上傳系統</h1></center>
     <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
         <div class="radio-row">
             <fieldset class="radio-group">
@@ -116,23 +178,14 @@
             </fieldset>
         </div>
 
-        <label class="text" style="color: red; font-weight: bold; display: block; text-align: left;">
-            ⚠️婦幼案件若有開案管勾選「刑案/社維」，並請勾選「涉及婦幼案件」
-        </label>
-        <label class="text" style="color: red; font-weight: bold; display: block; text-align: left;">
-            ⚠️沒開案管的婦幼案件請勾選「婦幼案類」
-        </label>
-        <label class="text" style="color: red; font-weight: bold; display: block; text-align: left;">
-            ⚠️失車涉及刑案請勾選「刑案/社維」裡的發生、破獲，遺失則勾選「其他案類」的失車(其他案類)
-        </label>
-        <br>
-        <label for="date">受理 / 破獲日期</label>
-        <br>
-        <input type="date" id="date_picker" style="margin-bottom:10px;">
+        <label class="text" style="display:block;">⚠️婦幼案件若有開案管勾選「刑案/社維」，並請勾選「涉及婦幼案件」；沒開案管的婦幼案件請勾選「婦幼案類」</label>
+        <label class="text" style="display:block;">⚠️失車涉及刑案請勾選「刑案/社維」的選項，遺失則勾選「其他案類」的失車(其他案類)</label>
+        <label for="date" data-required="*">受理 / 破獲日期</label>
+        <input type="date" id="date_picker" required style="margin-bottom:10px;" min="2000-01-01">
         <input type="hidden" name="date" id="date" required>
-        <br>
-        <label for="victim">被害(報案)人</label>
-        <input type="text" name="victim" placeholder="如：王小明、李小華"
+
+        <label for="victim" data-required="*">被害(報案)人</label>
+        <input type="text" name="victim" placeholder="王小明、李小華"
         onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='王小明、李小華';}">
 
         <label for="suspect">嫌疑(相對)人</label>
@@ -141,20 +194,20 @@
         <label for="relation_person">關係(被協尋)人</label>
         <input type="text" name="relation_person">
 
-        <label for="case_type">案類</label>
-        <input type="text" name="case_type" required placeholder="傷害、家暴"
-        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='傷害、家暴';}">
+        <label for="case_type" data-required="*">案類</label>
+        <input type="text" name="case_type" required placeholder="傷害、家暴、車牌遺失、機車侵占"
+        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='傷害、家暴、車牌遺失、機車侵占';}">
 
-        <label for="location">發生/破獲地點</label>
+        <label for="location" data-required="*">發生/破獲地點</label>
         <input type="text" name="location" required>
 
-        <label for="main_officer">主辦人</label>
+        <label for="main_officer" data-required="*">主辦人</label>
         <input type="text" name="main_officer" required>
 
         <label for="co_officer">協辦人</label>
         <input type="text" name="co_officer">
 
-        <label for="file">選擇卷宗</label>
+        <label for="file" data-required="*">選擇卷宗</label>
         <input type="file" name="file" required>
 
         <button type="submit">上傳卷宗</button>
@@ -211,6 +264,7 @@
             const mm = String(today.getMonth() + 1).padStart(2, '0');
             const dd = String(today.getDate()).padStart(2, '0');
             document.getElementById('date_picker').value = `${yyyy}-${mm}-${dd}`;
+            document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
         });
         form.addEventListener('submit', function (e) {
             e.preventDefault();
