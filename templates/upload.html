@@ -108,7 +108,7 @@
         }
         #progress-bar {
             height: 100%;
-            background: linear-gradient(90deg, #42a5f5, #1976d2);
+            background: linear-gradient(90deg, #42f57e, #19d232);
             border-radius: 12px 0 0 12px;
             color: #fff;
             font-weight: bold;
@@ -227,6 +227,9 @@
             radio.addEventListener('change', function() {
                 const caseTypeInput = document.querySelector('input[name="case_type"]');
                 const womenChildCheckbox = document.getElementById('is_women_child');
+                const victimLabel = document.querySelector('label[for="victim"]');
+                const suspectInput = document.querySelector('input[name="suspect"]');
+                const relationInput = document.querySelector('input[name="relation_person"]');
                 // 1. radio 變更時自動取消勾選
                 womenChildCheckbox.checked = false;
                 // 2. 只有「發生」「破獲」時啟用，否則 disable
@@ -234,6 +237,19 @@
                     womenChildCheckbox.disabled = false;
                 } else {
                     womenChildCheckbox.disabled = true;
+                }
+
+                // 3. 非道路事故時調整 label 與 disable 欄位
+                if (this.value === '非道路事故') {
+                    victimLabel.textContent = '當事人';
+                    suspectInput.value = '';
+                    relationInput.value = '';
+                    suspectInput.disabled = true;
+                    relationInput.disabled = true;
+                } else {
+                    victimLabel.textContent = '被害(報案)人';
+                    suspectInput.disabled = false;
+                    relationInput.disabled = false;
                 }
 
                 if (this.value.startsWith('失蹤')) {
@@ -283,8 +299,8 @@
             const formData = new FormData(form);
             const status = formData.get('status');
             const victim = formData.get('victim').trim();
-            const suspect = formData.get('suspect').trim();
-            const relation_person = formData.get('relation_person').trim();
+            const suspect = (formData.get('suspect') || '').trim();
+            const relation_person = (formData.get('relation_person') || '').trim();
             const dateStr = formData.get('date').trim();
 
             // 非法字元檢查函式
@@ -369,6 +385,14 @@
                 return;
             }
 
+            // 送出前 temporarily enable disabled 欄位，確保送出空字串
+            const suspectInput = document.querySelector('input[name="suspect"]');
+            const relationInput = document.querySelector('input[name="relation_person"]');
+            const suspectWasDisabled = suspectInput.disabled;
+            const relationWasDisabled = relationInput.disabled;
+            if (suspectWasDisabled) suspectInput.disabled = false;
+            if (relationWasDisabled) relationInput.disabled = false;
+
             const xhr = new XMLHttpRequest();
             const progressBar = document.getElementById('progress-bar');
 
@@ -394,6 +418,12 @@
             };
 
             xhr.send(formData);
+
+            // 送出後恢復 disabled 狀態
+            setTimeout(function() {
+                suspectInput.disabled = suspectWasDisabled;
+                relationInput.disabled = relationWasDisabled;
+            }, 100);
         });
     </script>
 </body>

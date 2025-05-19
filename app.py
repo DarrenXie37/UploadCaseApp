@@ -35,7 +35,7 @@ def upload():
 
     date = data['date']
     victim = data['victim']
-    suspect = data['suspect']
+    suspect = data.get('suspect', '')
     case_type = data['case_type']
     location = data['location']
     main_officer = data['main_officer']
