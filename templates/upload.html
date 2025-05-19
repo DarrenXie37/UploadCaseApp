@@ -264,16 +264,50 @@
                     caseTypeInput.value = '';
                     caseTypeInput.readOnly = false;
                 }
+
+                updateRequiredLabels(this.value);
             });
         });
-        document.getElementById('date_picker').addEventListener('change', function() {
-            const val = this.value; // yyyy-mm-dd
-            if(val) {
-                const [y, m, d] = val.split('-');
-                const roc = (parseInt(y, 10) - 1911).toString().padStart(3, '0');
-                document.getElementById('date').value = `${roc}${m}${d}`;
+
+        function updateRequiredLabels(status) {
+            // 先全部清空 *
+            document.querySelector('label[for="date"]').setAttribute('data-required', '');
+            document.querySelector('label[for="victim"]').setAttribute('data-required', '');
+            document.querySelector('label[for="suspect"]').setAttribute('data-required', '');
+            document.querySelector('label[for="relation_person"]').setAttribute('data-required', '');
+            document.querySelector('label[for="case_type"]').setAttribute('data-required', '');
+            document.querySelector('label[for="location"]').setAttribute('data-required', '');
+            document.querySelector('label[for="main_officer"]').setAttribute('data-required', '');
+            document.querySelector('label[for="file"]').setAttribute('data-required', '');
+
+            // 共同必填
+            document.querySelector('label[for="date"]').setAttribute('data-required', '*');
+            document.querySelector('label[for="case_type"]').setAttribute('data-required', '*');
+            document.querySelector('label[for="location"]').setAttribute('data-required', '*');
+            document.querySelector('label[for="main_officer"]').setAttribute('data-required', '*');
+            document.querySelector('label[for="file"]').setAttribute('data-required', '*');
+
+            // 依 status 顯示必填 *
+            if (status === '受理' || status === '申訴受理' ||
+                (['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(status))) {
+                document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
             }
-        });
+            if (status === '破獲' || status === '申訴破獲') {
+                document.querySelector('label[for="suspect"]').setAttribute('data-required', '*');
+            }
+            if (status === '職權通報') {
+                document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
+                document.querySelector('label[for="suspect"]').setAttribute('data-required', '*');
+            }
+            if (status === '失蹤-報案') {
+                document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
+                document.querySelector('label[for="relation_person"]').setAttribute('data-required', '*');
+            }
+            if (status === '失蹤-撤尋') {
+                document.querySelector('label[for="relation_person"]').setAttribute('data-required', '*');
+            }
+        }
+
         window.addEventListener('DOMContentLoaded', function() {
             const today = new Date();
             const yyyy = today.getFullYear();
@@ -281,6 +315,18 @@
             const dd = String(today.getDate()).padStart(2, '0');
             document.getElementById('date_picker').value = `${yyyy}-${mm}-${dd}`;
             document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
+
+            const checkedRadio = document.querySelector('input[name="status"]:checked');
+            if (checkedRadio) updateRequiredLabels(checkedRadio.value);
+        });
+
+        document.getElementById('date_picker').addEventListener('change', function() {
+            const val = this.value; // yyyy-mm-dd
+            if(val) {
+                const [y, m, d] = val.split('-');
+                const roc = (parseInt(y, 10) - 1911).toString().padStart(3, '0');
+                document.getElementById('date').value = `${roc}${m}${d}`;
+            }
         });
         form.addEventListener('submit', function (e) {
             e.preventDefault();
