@@ -1,13 +1,31 @@
 import os
 import msvcrt  # 用來檢查檔案是否被鎖定
 import datetime
+import time
+import logging
 from werkzeug.utils import secure_filename
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from flask import Flask, request, jsonify, render_template
 
+# 設定 log 檔案
+logging.basicConfig(
+    filename='app.log',
+    level=logging.INFO,
+    format='%(asctime)s %(levelname)s: %(message)s'
+)
+
+# 設定工作目錄為當前檔案所在目錄
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
 app = Flask(__name__)
-UPLOAD_ROOT = r"C:\Users\fsp62\Desktop\test"
+UPLOAD_ROOT = r"Z:"
+
+# 等待 Z: 掛載完成，並寫入 log
+while not os.path.exists(UPLOAD_ROOT):
+    logging.warning("外接硬碟 Z: 尚未掛載，5 秒後重試。")
+    time.sleep(5)
+logging.info("外接硬碟 Z: 已掛載，程式繼續執行。")
 
 # 檢查檔案是否被鎖定
 def is_file_locked(filepath):
@@ -247,4 +265,7 @@ def upload():
     return jsonify({'success': True, 'message': '上傳成功'})
 
 if __name__ == '__main__':
-    app.run(debug=True, host='127.0.0.1', port=5000)
+    try:
+        app.run(debug=True, host='127.0.0.1', port=5000)
+    except Exception as e:
+        logging.error(f"發生未預期錯誤: {e}", exc_info=True)
