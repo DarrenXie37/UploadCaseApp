@@ -9,14 +9,12 @@ from openpyxl.styles import Font
 from flask import Flask, request, jsonify, render_template
 
 # 設定 log 檔案
+log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '卷宗管理.log')
 logging.basicConfig(
-    filename='app.log',
+    filename=log_path,
     level=logging.INFO,
     format='%(asctime)s %(levelname)s: %(message)s'
 )
-
-# 設定工作目錄為當前檔案所在目錄
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 app = Flask(__name__)
 UPLOAD_ROOT = r"Z:"
@@ -266,6 +264,6 @@ def upload():
 
 if __name__ == '__main__':
     try:
-        app.run(debug=True, host='127.0.0.1', port=5000)
+        app.run(debug=True, host='10.33.6.87', port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)
