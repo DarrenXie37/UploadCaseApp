@@ -6,7 +6,11 @@ import logging
 from werkzeug.utils import secure_filename
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
+from openpyxl.worksheet.protection import SheetProtection
 from flask import Flask, request, jsonify, render_template
+
+# 設定密碼
+PROTECT_PASSWORD = '3352'
 
 # 設定 log 檔案
 log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '卷宗管理.log')
@@ -223,10 +227,16 @@ def upload():
     ws.cell(row=ws.max_row, column=12).hyperlink = link_path
     ws.cell(row=ws.max_row, column=12).style = "Hyperlink"
 
+    # 保護月清冊
+    ws.protection.sheet = True
+    ws.protection.password = PROTECT_PASSWORD
+    ws.protection.enable()
+
     wb.save(excel_path)
 
     # 年度總清冊
     year_headers = [
+        "案件流水號",  # 新增欄位
         "受理/破獲日期", "案類", "案件狀態", "案類", "婦幼案件", "被害(報案)人", "嫌疑(相對)人",
         "關係(被協尋)人", "主辦人", "協辦人", "地點", "上傳時間", "檔案名稱"
     ]
@@ -237,27 +247,47 @@ def upload():
     else:
         parent_case_type = '刑案、社維'
 
-    year_row = [
-        date, parent_case_type, status, case_type, is_women_child, victim, suspect, relation_person,
-        main_officer, co_officer, location,
-        datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-        new_file_name
-    ]
-
+    # 讀取或建立年度總清冊
     if os.path.exists(year_excel_path):
         ywb = load_workbook(year_excel_path)
         yws = ywb.active
+        # 取得目前最大流水號
+        max_sn = 0
+        for row in yws.iter_rows(min_row=2, min_col=1, max_col=1, values_only=True):
+            cell = row[0]
+            if cell and str(cell).isdigit() and str(cell).startswith(roc_year):
+                sn = int(str(cell)[3:])  # 取後四碼
+                if sn > max_sn:
+                    max_sn = sn
+        next_sn = max_sn + 1
     else:
         ywb = Workbook()
         yws = ywb.active
         yws.append(year_headers)
         for col in range(1, len(year_headers) + 1):
             yws.cell(row=1, column=col).font = Font(bold=True)
+        next_sn = 1
+
+    流水號 = f"{roc_year}{next_sn:04d}"
+
+    year_row = [
+        流水號,  # 新增流水號
+        date, parent_case_type, status, case_type, is_women_child, victim, suspect, relation_person,
+        main_officer, co_officer, location,
+        datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        new_file_name
+    ]
 
     yws.append(year_row)
     year_link_path = os.path.relpath(dest_path, os.path.dirname(year_excel_path))
-    yws.cell(row=yws.max_row, column=13).hyperlink = year_link_path
-    yws.cell(row=yws.max_row, column=13).style = "Hyperlink"
+    yws.cell(row=yws.max_row, column=14).hyperlink = year_link_path
+    yws.cell(row=yws.max_row, column=14).style = "Hyperlink"
+
+    # 保護年度總清冊
+    yws.protection.sheet = True
+    yws.protection.password = PROTECT_PASSWORD
+    yws.protection.enable()
+
     ywb.save(year_excel_path)
 
     return jsonify({'success': True, 'message': '上傳成功'})
