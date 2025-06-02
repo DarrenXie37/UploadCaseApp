@@ -8,6 +8,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.worksheet.protection import SheetProtection
 from flask import Flask, request, jsonify, render_template
+import stat
 
 # 設定密碼
 PROTECT_PASSWORD = '3352'
@@ -43,6 +44,14 @@ def is_file_locked(filepath):
     except OSError:
         # 如果出現 OSError，表示檔案被鎖定
         return True
+
+def set_readonly(filepath, readonly=True):
+    if os.path.exists(filepath):
+        attr = os.stat(filepath).st_mode
+        if readonly:
+            os.chmod(filepath, attr & ~stat.S_IWRITE)
+        else:
+            os.chmod(filepath, attr | stat.S_IWRITE)
 
 @app.route('/')
 def index():
@@ -232,7 +241,10 @@ def upload():
     ws.protection.password = PROTECT_PASSWORD
     ws.protection.enable()
 
+    # 寫入月清冊
+    set_readonly(excel_path, False)
     wb.save(excel_path)
+    set_readonly(excel_path, True)
 
     # 年度總清冊
     year_headers = [
@@ -288,12 +300,15 @@ def upload():
     yws.protection.password = PROTECT_PASSWORD
     yws.protection.enable()
 
+    # 寫入年度總清冊
+    set_readonly(year_excel_path, False)
     ywb.save(year_excel_path)
+    set_readonly(year_excel_path, True)
 
     return jsonify({'success': True, 'message': '上傳成功'})
 
 if __name__ == '__main__':
     try:
-        app.run(debug=True, host='127.0.0.1', port=5000)
+        app.run(debug=False, host='127.0.0.1', port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)
