@@ -314,7 +314,7 @@
             const mm = String(today.getMonth() + 1).padStart(2, '0');
             const dd = String(today.getDate()).padStart(2, '0');
             document.getElementById('date_picker').value = `${yyyy}-${mm}-${dd}`;
-            document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
+            //document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
 
             const checkedRadio = document.querySelector('input[name="status"]:checked');
             if (checkedRadio) updateRequiredLabels(checkedRadio.value);
@@ -348,6 +348,10 @@
             const suspect = (formData.get('suspect') || '').trim();
             const relation_person = (formData.get('relation_person') || '').trim();
             const dateStr = formData.get('date').trim();
+
+            // 取得婦幼案件 checkbox 狀態，轉成布林字串
+            const womenChildCheckbox = document.getElementById('is_women_child');
+            formData.set('is_women_child', womenChildCheckbox.checked ? 'True' : 'False');
 
             // 非法字元檢查函式
             function hasInvalidChar(str) {
@@ -457,7 +461,7 @@
                     alert('✅ ' + res.message);
                     progressBar.style.width = '100%';
                     progressBar.textContent = '100%';
-                    // form.reset();
+                    //form.reset();
                 } else {
                     alert('❌ ' + res.message);
                 }
