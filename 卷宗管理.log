@@ -227,3 +227,20 @@
 2025-06-07 23:20:57,011 INFO: 127.0.0.1 - - [07/Jun/2025 23:20:57] "POST /upload HTTP/1.1" 200 -
 2025-06-07 23:21:03,619 INFO: 127.0.0.1 - - [07/Jun/2025 23:21:03] "POST /upload HTTP/1.1" 200 -
 2025-06-07 23:21:12,229 INFO: 127.0.0.1 - - [07/Jun/2025 23:21:12] "POST /upload HTTP/1.1" 200 -
+2025-06-07 23:40:23,413 INFO: ¥~±µµwºÐ Z: ¤w±¾¸ü¡Aµ{¦¡Ä~Äò°õ¦æ¡C
+2025-06-07 23:40:23,436 INFO: [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5000
+2025-06-07 23:40:23,436 INFO: [33mPress CTRL+C to quit[0m
+2025-06-07 23:40:23,437 INFO:  * Restarting with stat
+2025-06-07 23:40:23,782 INFO: ¥~±µµwºÐ Z: ¤w±¾¸ü¡Aµ{¦¡Ä~Äò°õ¦æ¡C
+2025-06-07 23:40:23,796 WARNING:  * Debugger is active!
+2025-06-07 23:40:23,798 INFO:  * Debugger PIN: 485-137-766
+2025-06-07 23:40:44,460 INFO: 127.0.0.1 - - [07/Jun/2025 23:40:44] "POST /upload HTTP/1.1" 200 -
+2025-06-07 23:41:19,717 INFO: ¥~±µµwºÐ Z: ¤w±¾¸ü¡Aµ{¦¡Ä~Äò°õ¦æ¡C
+2025-06-07 23:41:19,737 INFO: [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5000
+2025-06-07 23:41:19,738 INFO: [33mPress CTRL+C to quit[0m
+2025-06-07 23:41:19,738 INFO:  * Restarting with stat
+2025-06-07 23:41:20,058 INFO: ¥~±µµwºÐ Z: ¤w±¾¸ü¡Aµ{¦¡Ä~Äò°õ¦æ¡C
+2025-06-07 23:41:20,070 WARNING:  * Debugger is active!
+2025-06-07 23:41:20,072 INFO:  * Debugger PIN: 485-137-766

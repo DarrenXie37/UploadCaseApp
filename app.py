@@ -99,6 +99,10 @@ def upload():
     relation_person = data.get('relation_person', '')
     is_women_child = data.get('is_women_child', 'False') == 'True'
 
+    # 新增：婦幼案件自動判斷
+    if status in ['申訴受理', '申訴破獲', '職權通報']:
+        is_women_child = True
+
     # 檢查必要欄位回傳HTML：被害(報案)人、嫌疑(相對)人、關係(被協尋)人
     if status == '受理' and not victim:
         return jsonify({'success': False, 'message': '被害(報案)人欄位不得為空'})
