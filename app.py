@@ -12,8 +12,8 @@ import stat
 import pyodbc
 import shutil
 
-# 設定密碼
-PROTECT_PASSWORD = '3352'
+app = Flask(__name__)
+UPLOAD_ROOT = r"Z:"
 
 # 設定 log 檔案
 log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '卷宗管理.log')
@@ -23,32 +23,25 @@ logging.basicConfig(
     format='%(asctime)s %(levelname)s: %(message)s'
 )
 
-app = Flask(__name__)
-UPLOAD_ROOT = r"C:\Users\fsp62\Desktop\test"
-
 # 等待 Z: 掛載完成，並寫入 log
 while not os.path.exists(UPLOAD_ROOT):
     logging.warning("外接硬碟 Z: 尚未掛載，5 秒後重試。")
     time.sleep(5)
 logging.info("外接硬碟 Z: 已掛載，程式繼續執行。")
 
-@app.route('/')
-def index():
-    return render_template('upload.html')
-
-def ensure_year_db(year_folder, roc_year):
-    """檢查並建立新年度資料庫（僅複製範本，不更名表名）"""
+# 檢查是否有年度清冊資料庫，否則自data資料夾複製範本資料庫，並更改檔名
+def ensure_year_db(year_folder, roc_year):  
     db_name = f"{roc_year}年案件資料庫.accdb"
     db_path = os.path.join(UPLOAD_ROOT, year_folder, db_name)
-    template_db = os.path.join(UPLOAD_ROOT, '範本資料庫.accdb')
+    template_db = os.path.join(os.path.dirname(__file__), 'data', '範本資料庫.accdb')
     if not os.path.exists(os.path.join(UPLOAD_ROOT, year_folder)):
         os.makedirs(os.path.join(UPLOAD_ROOT, year_folder))
     if not os.path.exists(db_path):
         shutil.copyfile(template_db, db_path)
     return db_path
 
-def insert_case_to_db(db_path, row):
-    """寫入資料到指定年度資料庫（固定表名：案件清冊）"""
+# 將案件資料寫入 Access 資料庫
+def insert_case_to_db(db_path, row):    
     ACCESS_CONN_STR = (
         r"DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};"
         f"DBQ={db_path};"
@@ -82,6 +75,10 @@ def get_next_serial_num(db_path, roc_year):
     else:
         next_sn = 1
     return f"{roc_year}{next_sn:04d}"
+
+@app.route('/')
+def index():
+    return render_template('upload.html')
 
 @app.route('/upload', methods=['POST'])
 def upload():
@@ -213,10 +210,7 @@ def upload():
     else:
         parent_case_type = '刑案、社維'
 
-    # --- 新增：寫入 Access 資料庫 ---
-    # 固定表名
-    table_name = "案件清冊"
-
+    # --- 寫入 Access 資料庫 ---
     # 檢查並建立年度資料庫
     db_path = ensure_year_db(year_folder, roc_year)
 
@@ -254,6 +248,6 @@ def upload():
 
 if __name__ == '__main__':
     try:
-        app.run(debug=True, host='127.0.0.1', port=5000)
+        app.run(debug=False, host='127.0.0.1', port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)
