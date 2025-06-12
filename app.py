@@ -248,6 +248,6 @@ def upload():
 
 if __name__ == '__main__':
     try:
-        app.run(debug=False, host='127.0.0.1', port=5000)
+        app.run(debug=False, host='10.33.6.93', port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)
