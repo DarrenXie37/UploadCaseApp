@@ -314,7 +314,7 @@
             const mm = String(today.getMonth() + 1).padStart(2, '0');
             const dd = String(today.getDate()).padStart(2, '0');
             document.getElementById('date_picker').value = `${yyyy}-${mm}-${dd}`;
-            //document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
+            document.getElementById('date_picker').max = `${yyyy}-${mm}-${dd}`; // 設定最大日期為今天
 
             const checkedRadio = document.querySelector('input[name="status"]:checked');
             if (checkedRadio) updateRequiredLabels(checkedRadio.value);
