@@ -1,5 +1,4 @@
 import os
-import msvcrt  # 用來檢查檔案是否被鎖定
 import datetime
 import time
 import logging
@@ -8,12 +7,24 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.worksheet.protection import SheetProtection
 from flask import Flask, request, jsonify, render_template
-import stat
 import pyodbc
 import shutil
+import json
+import socket
 
 app = Flask(__name__)
 UPLOAD_ROOT = r"Z:"
+
+def get_local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('8.8.8.8', 80))
+        ip = s.getsockname()[0]
+    except Exception:
+        ip = '127.0.0.1'
+    finally:
+        s.close()
+    return ip
 
 # 設定 log 檔案
 log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '卷宗管理.log')
@@ -50,9 +61,9 @@ def insert_case_to_db(db_path, row):
     cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO [案件清冊] (
-            所存序號, [受理/破獲日期], 案類, 案件狀態, 案名, 婦幼案件, [被害(報案)人], [嫌疑(相對)人], [關係(被協尋)人],
-            主辦人, 協辦人, 地點, 上傳時間, 檔案名稱
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            所存序號, [受理/破獲日期], 案類, 案件狀態, 案名, 婦幼案件, 失車案件, [被害(報案)人], [嫌疑(相對)人], [關係(被協尋)人],
+            主辦人, 協辦人, 地點, 上傳時間, 檔案名稱, 備註
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, row)
     conn.commit()
     conn.close()
@@ -78,38 +89,48 @@ def get_next_serial_num(db_path, roc_year):
 
 @app.route('/')
 def index():
-    return render_template('upload.html')
+    with open(os.path.join(os.path.dirname(__file__),'data', 'case_types.json'), encoding='utf-8') as f:
+        case_types = json.load(f)
+    return render_template('upload.html', case_types=case_types)
 
 @app.route('/upload', methods=['POST'])
 def upload():
     data = request.form
     file = request.files['file']
+    case_types = request.form.getlist('case_type')
 
+    print(data)
     date = data['date']
     victim = data['victim']
     suspect = data.get('suspect', '')
-    case_type = data['case_type']
+    case_type = '、'.join(case_types)
     location = data['location']
     main_officer = data['main_officer']
     co_officer = data.get('co_officer', '')
     status = data['status']
     relation_person = data.get('relation_person', '')
     is_women_child = data.get('is_women_child', 'False') == 'True'
+    is_car = data.get('is_car', 'False') == 'True'
+    note = data.get('note', '')
 
     # 新增：婦幼案件自動判斷
     if status in ['申訴受理', '申訴破獲', '職權通報']:
         is_women_child = True
+    if status in ['失車(遺失、發還)']:
+        is_car = True
 
     # 檢查必要欄位回傳HTML：被害(報案)人、嫌疑(相對)人、關係(被協尋)人
     if status == '受理' and not victim:
         return jsonify({'success': False, 'message': '被害(報案)人欄位不得為空'})
     if status == '破獲' and not suspect:
         return jsonify({'success': False, 'message': '嫌疑(相對)人欄位不得為空'})
-    if status == '失蹤人口' and (not victim or not relation_person):
+    if status == '失蹤報案' and (not victim or not relation_person):
         return jsonify({'success': False, 'message': '失蹤人口必須填寫被害(報案)人及關係(被協尋)人'})
+    if status == '失蹤撤尋' and not relation_person:
+        return jsonify({'success': False, 'message': '失蹤人口必須填寫關係(被協尋)人'})
     if status == '其他(二聯單)' and not victim:
         return jsonify({'success': False, 'message': '其他(二聯單)必須填寫被害(報案)人'})
-    if status in ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'] and not victim:
+    if status in ['YouBike', '寵物', '非道路事故', '失車(遺失、發還)', '其他案類'] and not victim:
         return jsonify({'success': False, 'message': '其他案類必須填寫被害(報案)人'})
 
     # 定義、處理參數
@@ -119,7 +140,7 @@ def upload():
     month_folder = f"{month}月份"
 
     # folder_status(主案類) 與 sub_folder(子案類)
-    if status in ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類']:
+    if status in ['YouBike', '寵物', '非道路事故', '失車(遺失、發還)', '其他案類']:
         folder_status = '其他案類'
         if status == 'YouBike':
             sub_folder = 'YouBike'
@@ -127,13 +148,13 @@ def upload():
             sub_folder = '寵物'
         elif status == '非道路事故':
             sub_folder = '非道路事故'
-        elif status == '其他-失車':
-            sub_folder = '其他-失車'
+        elif status == '失車(遺失、發還)':
+            sub_folder = '失車(遺失、發還)'
         else:
             sub_folder = '其他'
-    elif status in ['失蹤-報案', '失蹤-撤尋']:
+    elif status in ['失蹤報案', '失蹤撤尋']:
         folder_status = '失蹤人口'
-        sub_folder = '報案' if status == '失蹤-報案' else '撤尋'
+        sub_folder = '報案' if status == '失蹤報案' else '失蹤撤尋'
     elif status in ['申訴受理', '申訴破獲', '職權通報']:
         folder_status = '婦幼案類'
         sub_folder = status
@@ -146,10 +167,10 @@ def upload():
 
     # 產生案件與案件資料夾名稱
     ext = os.path.splitext(file.filename)[1]
-    if status == '失蹤-報案':
+    if status == '失蹤報案':
         folder_file_base = f"{date} {victim}所報{relation_person}失蹤案"
         new_file_name = f"{folder_file_base}{ext}"
-    elif status == '失蹤-撤尋':
+    elif status == '失蹤撤尋':
         folder_file_base = f"{date} {relation_person}尋獲案"
         new_file_name = f"{folder_file_base}{ext}"
     elif status == 'YouBike':
@@ -181,7 +202,7 @@ def upload():
         case_type_str = case_type[:-1] if case_type.endswith('案') else case_type
         folder_file_base = f"{date} {victim}受{case_type_str}案"
         new_file_name = f"{folder_file_base}{ext}"
-    elif status == '其他-失車':
+    elif status == '失車(遺失、發還)':
         folder_file_base = f"{date} {victim}所報{case_type}"
         new_file_name = f"{folder_file_base}{ext}"
 
@@ -232,6 +253,7 @@ def upload():
         status,
         case_type,
         is_women_child,
+        is_car,
         victim,
         suspect,
         relation_person,
@@ -239,7 +261,8 @@ def upload():
         co_officer,
         location,
         datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-        file_link
+        file_link,
+        note
     ]
 
     insert_case_to_db(db_path, year_row)
@@ -248,6 +271,7 @@ def upload():
 
 if __name__ == '__main__':
     try:
-        app.run(debug=False, host='10.33.6.93', port=5000)
+        host_ip = get_local_ip()
+        app.run(debug=True, host=host_ip, port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)
