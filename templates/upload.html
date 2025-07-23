@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
-    <title>和平所 卷宗上傳系統</title>
+    <title>和平所卷宗上傳系統</title>
     <style>
         body {
             font-family: "Segoe UI", "微軟正黑體", Arial, sans-serif;
@@ -67,7 +67,7 @@
             width: 200px;
             min-width: 0;
             margin-bottom: 0;
-            padding: 10px;
+            padding: 8px;
             box-sizing: border-box;
             text-align: center;
             background: #f0f4f8;
@@ -93,9 +93,9 @@
             display: flex;
             align-items: center;
             justify-content: left;
-            margin-top: 5px;
-            margin-bottom: 20px;
-            margin-left: 0;
+            margin-top: 0px;
+            margin-bottom: 5px;
+            margin-left: 1px;
             text-align: center;
             gap: 2px;
         }
@@ -143,19 +143,74 @@
             margin-left: 2px;
             font-weight: bold;
         }
+        .chosen-container-multi, .chosen-container-single {
+            width: 100% !important;
+            font-size: 18px;
+        }
+        .chosen-container .chosen-choices{
+            display: flex;
+            align-items: center;
+            min-height: 38px;
+            padding: 8px;
+            box-sizing: border-box;
+            border-radius: 5px;
+        }
+        .chosen-container .chosen-single {
+            border-radius: 5px;
+            border: 8px solid #bbb;
+            padding: 8px;
+            min-height: 38px;
+            background: #fff;
+            box-shadow: none;
+        }
+        .chosen-container .chosen-choices {
+            margin-bottom: 10px;
+            font-size: 15px;
+        }
+        .chosen-readonly .chosen-choices {
+            background: #eee !important;
+            cursor: not-allowed !important;
+            pointer-events: none !important;
+            opacity: 0.8;
+        }
+        /* 統一所有 input、select、.chosen-container 的下方間距 */
+        input[type="text"],
+        input[type="date"],
+        input[type="file"],
+        select,
+        .chosen-container {
+            margin-bottom: 10px !important;
+        }
+
+        /* 讓 label 與欄位之間的距離一致 */
+        label {
+            display: block;
+            margin-bottom: 0px;
+        }
     </style>
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <!-- Chosen CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chosen-js@1.8.7/chosen.min.css">
+    <!-- Chosen JS -->
+    <script src="https://cdn.jsdelivr.net/npm/chosen-js@1.8.7/chosen.jquery.min.js"></script>
 </head>
 <body>
-    <center><h1 style="margin-top:10px;margin-bottom:10px;font-size:2em;font-weight:bold;">和平所 卷宗上傳系統</h1></center>
+    <center><h1 style="margin-top:10px;margin-bottom:10px;font-size:2em;font-weight:bold;">和平所卷宗上傳系統</h1></center>
     <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
         <div class="radio-row">
             <fieldset class="radio-group">
                 <legend>刑案/社維：</legend>
                 <label class="radio-label"><input type="radio" name="status" value="受理" required>發生</label>
                 <label class="radio-label"><input type="radio" name="status" value="破獲">破獲</label>
-                <label for="is_women_child" class="center-checkbox-label">
-                    <input type="checkbox" name="is_women_child" id="is_women_child" value="V">涉及婦幼案件
-                </label>
+                <div style="display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 10px;">
+                    <label for="is_women_child" class="center-checkbox-label">
+                        <input type="checkbox" name="is_women_child" id="is_women_child" value="V">涉及婦幼案件
+                    </label>
+                    <label for="is_car" class="center-checkbox-label">
+                        <input type="checkbox" name="is_car" id="is_car" value="V">涉及車輛案件
+                    </label>
+                </div>
             </fieldset>
             <fieldset class="radio-group">
                 <legend>婦幼案類：</legend>
@@ -165,21 +220,21 @@
             </fieldset>
             <fieldset class="radio-group">
                 <legend>失蹤案類：</legend>
-                <label class="radio-label"><input type="radio" name="status" value="失蹤-報案"> 失蹤報案</label>
-                <label class="radio-label"><input type="radio" name="status" value="失蹤-撤尋"> 失蹤撤尋</label>
+                <label class="radio-label"><input type="radio" name="status" value="失蹤報案"> 失蹤報案</label>
+                <label class="radio-label"><input type="radio" name="status" value="失蹤撤尋"> 失蹤撤尋</label>
             </fieldset>
             <fieldset class="radio-group">
                 <legend>其他案類：</legend>
                 <label class="radio-label"><input type="radio" name="status" value="YouBike"> YouBike</label>
                 <label class="radio-label"><input type="radio" name="status" value="寵物">寵物</label>
                 <label class="radio-label"><input type="radio" name="status" value="非道路事故">非道路事故</label>
-                <label class="radio-label"><input type="radio" name="status" value="其他-失車">失車(遺失)</label>
+                <label class="radio-label"><input type="radio" name="status" value="失車(遺失、發還)">失車(遺失/發還)</label>
                 <label class="radio-label"><input type="radio" name="status" value="其他案類">其他</label>
             </fieldset>
         </div>
 
         <label class="text" style="display:block;">⚠️婦幼案件若有開案管勾選「刑案/社維」，並請勾選「涉及婦幼案件」；沒開案管的婦幼案件請勾選「婦幼案類」</label>
-        <label class="text" style="display:block;">⚠️失車涉及刑案請勾選「刑案/社維」的選項，遺失則勾選「其他案類」的失車(其他案類)</label>
+        <label class="text" style="display:block;">⚠️失車涉及刑案請勾選「刑案/社維」及「涉及車輛案件」的選項，單純遺失的受理或發還則勾選「其他案類」的「失車(遺失、發還)」</label>
         <label for="date" data-required="*">受理 / 破獲日期</label>
         <input type="date" id="date_picker" required style="margin-bottom:10px;" min="2000-01-01">
         <input type="hidden" name="date" id="date" required>
@@ -194,12 +249,16 @@
         <label for="relation_person">關係(被協尋)人</label>
         <input type="text" name="relation_person">
 
-        <label for="case_type" data-required="*">案類</label>
-        <input type="text" name="case_type" required placeholder="傷害、家暴、車牌遺失、機車侵占"
-        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='傷害、家暴、車牌遺失、機車侵占';}">
+        <label for="case_type">案類：</label>
+        <select id="case_type" name="case_type" class="chosen-select" multiple data-placeholder="請選擇案類">
+            {% for ct in case_types %}
+                <option value="{{ ct }}">{{ ct }}</option>
+            {% endfor %}
+        </select>
 
         <label for="location" data-required="*">發生/破獲地點</label>
-        <input type="text" name="location" required>
+        <input type="text" name="location" placeholder="和平東路一段143號"
+        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='和平東路一段143號';}">
 
         <label for="main_officer" data-required="*">主辦人</label>
         <input type="text" name="main_officer" required>
@@ -207,8 +266,12 @@
         <label for="co_officer">協辦人</label>
         <input type="text" name="co_officer">
 
+        <label for="note">備註</label>
+        <input type="text" name="note" placeholder="單一窗口(分局所別)、酒駕車號、酒測值(X mg/L)、毒品種類"
+        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='單一窗口(分局所別)、酒駕車號、酒測值(X mg/L)、毒品種類';}">
+
         <label for="file" data-required="*">選擇卷宗</label>
-        <input type="file" name="file" required>
+        <input type="file" name="file" required >
 
         <button type="submit">上傳卷宗</button>
     </form>
@@ -227,16 +290,20 @@
             radio.addEventListener('change', function() {
                 const caseTypeInput = document.querySelector('input[name="case_type"]');
                 const womenChildCheckbox = document.getElementById('is_women_child');
+                const carCheckbox = document.getElementById('is_car');
                 const victimLabel = document.querySelector('label[for="victim"]');
                 const suspectInput = document.querySelector('input[name="suspect"]');
                 const relationInput = document.querySelector('input[name="relation_person"]');
                 // 1. radio 變更時自動取消勾選
                 womenChildCheckbox.checked = false;
+                carCheckbox.checked = false;
                 // 2. 只有「發生」「破獲」時啟用，否則 disable
                 if (this.value === '受理' || this.value === '破獲') {
                     womenChildCheckbox.disabled = false;
+                    carCheckbox.disabled = false;
                 } else {
                     womenChildCheckbox.disabled = true;
+                    carCheckbox.disabled = true;
                 }
 
                 // 3. 非道路事故時調整 label 與 disable 欄位
@@ -251,21 +318,27 @@
                     suspectInput.disabled = false;
                     relationInput.disabled = false;
                 }
-
-                if (this.value.startsWith('失蹤')) {
-                    caseTypeInput.value = '失蹤人口';
-                    caseTypeInput.readOnly = true;
-                } else if (['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(this.value)) {
-                    const label = this.parentElement.textContent.trim();
-                    caseTypeInput.value = label;
-                    caseTypeInput.readOnly = true;
-                } else {
-                    // 刑案/社維
-                    caseTypeInput.value = '';
-                    caseTypeInput.readOnly = false;
-                }
-
                 updateRequiredLabels(this.value);
+
+                // 案類自動選擇與鎖定
+                const statusToCaseType = {
+                    "失蹤報案": "失蹤報案",
+                    "失蹤撤尋": "失蹤撤尋",
+                    "YouBike": "YouBike",
+                    "寵物": "寵物",
+                    "非道路事故": "非道路事故",
+                    "失車(遺失、發還)": "失車(遺失、發還)",
+                    "其他案類": "其他案類"
+                };
+                const val = this.value;
+                if (statusToCaseType[val]) {
+                    $('#case_type').val([statusToCaseType[val]]);
+                    $('#case_type').trigger("chosen:updated");
+                    $('#case_type_chosen').addClass('chosen-readonly');
+                } else {
+                    $('#case_type_chosen').removeClass('chosen-readonly');
+                    $('#case_type').val([]).trigger("chosen:updated");
+                }
             });
         });
 
@@ -289,7 +362,7 @@
 
             // 依 status 顯示必填 *
             if (status === '受理' || status === '申訴受理' ||
-                (['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(status))) {
+                (['YouBike', '寵物', '非道路事故', '失車(遺失、發還)', '其他案類'].includes(status))) {
                 document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
             }
             if (status === '破獲' || status === '申訴破獲') {
@@ -299,11 +372,11 @@
                 document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
                 document.querySelector('label[for="suspect"]').setAttribute('data-required', '*');
             }
-            if (status === '失蹤-報案') {
+            if (status === '失蹤報案') {
                 document.querySelector('label[for="victim"]').setAttribute('data-required', '*');
                 document.querySelector('label[for="relation_person"]').setAttribute('data-required', '*');
             }
-            if (status === '失蹤-撤尋') {
+            if (status === '失蹤撤尋') {
                 document.querySelector('label[for="relation_person"]').setAttribute('data-required', '*');
             }
         }
@@ -348,15 +421,18 @@
             const suspect = (formData.get('suspect') || '').trim();
             const relation_person = (formData.get('relation_person') || '').trim();
             const dateStr = formData.get('date').trim();
+            const caseTypeSelected = formData.getAll('case_type');
 
             // 取得婦幼案件 checkbox 狀態，轉成布林字串
             const womenChildCheckbox = document.getElementById('is_women_child');
+            const carCheckbox = document.getElementById('is_car');
             formData.set('is_women_child', womenChildCheckbox.checked ? 'True' : 'False');
+            formData.set('is_car', carCheckbox.checked ? 'True' : 'False');
 
             // 非法字元檢查函式
             function hasInvalidChar(str) {
                 // 只允許中英文、日文、數字、空白、常見標點（不允許 / 和 \）
-                return /[\\\/]|[^a-zA-Z0-9\u4e00-\u9fa5\u3040-\u30ff\u31f0-\u31ff\u3000-\u303f\s，。、．,.;:!?「」『』“”‘’"'\(\)\[\]\{\}《》〈〉———…\-～~]/.test(str);
+                return /[\\]|[^a-zA-Z0-9\u4e00-\u9fa5\u3040-\u30ff\u31f0-\u31ff\u3000-\u303f\s，。、．,.;:!?「」『』“”‘’"'\(\)\[\]\{\}《》〈〉———…\-～~\/]/.test(str);
             }
 
             // 檢查所有欄位
@@ -367,7 +443,8 @@
                 {name: 'case_type', label: '案類'},
                 {name: 'location', label: '發生/破獲地點'},
                 {name: 'main_officer', label: '主辦人'},
-                {name: 'co_officer', label: '協辦人'}
+                {name: 'co_officer', label: '協辦人'},
+                {name: 'note', label: '備註'}
             ];
 
             for (const field of fieldsToCheck) {
@@ -387,11 +464,11 @@
                 alert('❌ 嫌疑人欄位不得為空');
                 return;
             }
-            if (status === '失蹤-撤尋' && relation_person === '') {
+            if (status === '失蹤撤尋' && relation_person === '') {
                 alert('❌ 關係(被協尋)人不得為空');
                 return;
             }
-            if (status && status.startsWith('失蹤-報案') && (victim === '' || relation_person === '')) {
+            if (status && status.startsWith('失蹤報案') && (victim === '' || relation_person === '')) {
                 alert('❌ 失蹤人口必須填寫被害(報案)人及關係(被協尋)人');
                 return;
             }
@@ -408,11 +485,15 @@
                 return;
             }
             if (
-                ['YouBike', '寵物', '非道路事故', '其他-失車', '其他案類'].includes(status) &&
+                ['YouBike', '寵物', '非道路事故', '失車(遺失、發還)', '其他案類'].includes(status) &&
                 victim === ''
             ) {
                 alert('❌ 其他案類必須填寫被害(報案)人');
                 return;
+            }
+            if (!caseTypeSelected || caseTypeSelected.length === 0) {
+            alert('❌ 請選擇案類');
+            return;
             }
 
             // 日期格式檢查
@@ -474,6 +555,39 @@
                 suspectInput.disabled = suspectWasDisabled;
                 relationInput.disabled = relationWasDisabled;
             }, 100);
+        });
+    </script>
+    <script>
+        // 選擇失蹤人口或其他案類時，自動選擇對應案類，並且鎖定
+        document.addEventListener("DOMContentLoaded", function() {
+            $(".chosen-select").chosen({width: "100%"});
+        });
+    </script>
+    <script>
+        const statusToCaseType = {
+            "失蹤報案": "失蹤報案",
+            "失蹤撤尋": "失蹤撤尋",
+            "YouBike": "YouBike",
+            "寵物": "寵物",
+            "非道路事故": "非道路事故",
+            "失車(遺失、發還)": "失車(遺失、發還)",
+            "其他案類": "其他案類"
+        };
+
+        $('input[name="status"]').on('change', function() {
+            const val = $(this).val();
+            if (statusToCaseType[val]) {
+                // 自動選擇案類並鎖定
+                $('#case_type').val([statusToCaseType[val]]);
+                $('#case_type').trigger("chosen:updated");
+                // 禁用互動但不設 disabled
+                $('#case_type_chosen .chosen-choices, #case_type_chosen .chosen-drop').css('pointer-events', 'none');
+                $('#case_type').attr('tabindex', '-1');
+            } else {
+                $('#case_type_chosen .chosen-choices, #case_type_chosen .chosen-drop').css('pointer-events', '');
+                $('#case_type').removeAttr('tabindex');
+                $('#case_type').val([]).trigger("chosen:updated");
+            }
         });
     </script>
 </body>
