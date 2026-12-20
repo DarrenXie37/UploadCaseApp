@@ -168,6 +168,19 @@
             margin-bottom: 10px;
             font-size: 15px;
         }
+        .location-quick-choice {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            position: relative;
+            left: 5px;
+            width: 40%;
+        }
+        .location-quick-choice input {
+            margin: 0;
+        }
         .chosen-readonly .chosen-choices {
             background: #eee !important;
             cursor: not-allowed !important;
@@ -187,6 +200,14 @@
         label {
             display: block;
             margin-bottom: 0px;
+        }
+        .file-field-label {
+            display: inline-block;
+        }
+        .file-field-hint {
+            color: #888;
+            font-size: 12px;
+            margin-left: 6px;
         }
     </style>
     <!-- jQuery -->
@@ -240,7 +261,7 @@
         <input type="date" id="date_picker" required style="margin-bottom:10px;" min="2000-01-01">
         <input type="hidden" name="date" id="date" required>
 
-        <label for="victim" data-required="*">被害(報案)人</label>
+        <label for="victim" data-required="*">報案(被害)人</label>
         <input type="text" name="victim" placeholder="王小明、李小華"
         onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='王小明、李小華';}">
 
@@ -258,8 +279,12 @@
         </select>
 
         <label for="location" data-required="*">發生/破獲地點</label>
-        <input type="text" name="location" placeholder="和平東路一段143號"
-        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='和平東路一段143號';}">
+        <input type="text" id="location" name="location" placeholder="請輸入地點"
+        onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='請輸入地點';}">
+        <label class="location-quick-choice" for="fixed_location">
+            <input type="checkbox" id="fixed_location" name="fixed_location" value="True">
+            臺北市大安區和平東路一段143號
+        </label>
 
         <label for="main_officer" data-required="*">主辦人</label>
         <input type="text" name="main_officer" required>
@@ -271,8 +296,8 @@
         <input type="text" name="note" placeholder="單一窗口(分局所別)、酒駕車號、酒測值(X mg/L)、毒品種類"
         onfocus="this.placeholder='';" onblur="if(this.value===''){this.placeholder='單一窗口(分局所別)、酒駕車號、酒測值(X mg/L)、毒品種類';}">
 
-        <label for="file" data-required="*">選擇卷宗</label>
-        <input type="file" name="file" required >
+        <label class="file-field-label" for="file" data-required="*">選擇卷宗</label><span class="file-field-hint">可同時選擇多個PDF檔案(限PDF)</span>
+        <input type="file" id="file" name="file" accept=".pdf,application/pdf" multiple required>
 
         <button type="submit">上傳卷宗</button>
     </form>
@@ -287,6 +312,21 @@
 
     <script>
         const form = document.getElementById('upload-form');
+        const fileInput = document.getElementById('file');
+        const locationInput = document.getElementById('location');
+        const fixedLocationCheckbox = document.getElementById('fixed_location');
+        const fixedLocationValue = '臺北市大安區和平東路一段143號';
+
+        fixedLocationCheckbox.addEventListener('change', function() {
+            if (this.checked) {
+                locationInput.value = fixedLocationValue;
+                locationInput.readOnly = true;
+            } else {
+                locationInput.value = '';
+                locationInput.readOnly = false;
+            }
+        });
+
         document.querySelectorAll('input[name="status"]').forEach(function(radio) {
             radio.addEventListener('change', function() {
                 const caseTypeInput = document.querySelector('input[name="case_type"]');
@@ -416,11 +456,24 @@
                 return;
             }
 
+            if (fixedLocationCheckbox.checked) {
+                locationInput.value = fixedLocationValue;
+            }
+            const selectedFiles = Array.from(fileInput.files);
+            if (!selectedFiles.length) {
+                alert('❌ 請至少選擇一個 PDF 檔案');
+                return;
+            }
+            if (selectedFiles.some(file => !file.name.toLowerCase().endsWith('.pdf'))) {
+                alert('❌ 僅允許上傳 PDF 檔案');
+                return;
+            }
             const formData = new FormData(form);
             const status = formData.get('status');
             const victim = formData.get('victim').trim();
             const suspect = (formData.get('suspect') || '').trim();
             const relation_person = (formData.get('relation_person') || '').trim();
+            const location = (formData.get('location') || '').trim();
             const dateStr = formData.get('date').trim();
             const caseTypeSelected = formData.getAll('case_type');
 
@@ -431,8 +484,10 @@
             formData.set('is_car', carCheckbox.checked ? 'True' : 'False');
 
             // 非法字元檢查函式
-            function hasInvalidChar(str) {
-                // 只允許中英文、日文、數字、空白、常見標點（不允許 / 和 \）
+            function hasInvalidChar(str, fieldName) {
+                if (['victim', 'suspect', 'relation_person'].includes(fieldName)) {
+                    return /[\u0000-\u001f\u007f-\u009f]/.test(str);
+                }
                 return /[\\]|[^a-zA-Z0-9\u4e00-\u9fa5\u3040-\u30ff\u31f0-\u31ff\u3000-\u303f\s，。、．,.;:!?「」『』“”‘’"'\(\)\[\]\{\}《》〈〉———…\-～~\/]/.test(str);
             }
 
@@ -450,7 +505,7 @@
 
             for (const field of fieldsToCheck) {
                 const val = formData.get(field.name) ? formData.get(field.name).trim() : '';
-                if (hasInvalidChar(val)) {
+                if (hasInvalidChar(val, field.name)) {
                     alert(`❌ ${field.label} 含有非法字元，請重新輸入`);
                     return;
                 }
@@ -463,6 +518,10 @@
             }
             if (status === '破獲' && suspect === '') {
                 alert('❌ 嫌疑人欄位不得為空');
+                return;
+            }
+            if (status === '破獲' && location === '') {
+                alert('❌ 破獲案件必須填寫發生/破獲地點');
                 return;
             }
             if (status === '失蹤撤尋' && relation_person === '') {
@@ -541,9 +600,7 @@
                 const res = JSON.parse(xhr.responseText);
                 if (xhr.status === 200 && res.success) {
                     alert('✅ ' + res.message);
-                    progressBar.style.width = '100%';
-                    progressBar.textContent = '100%';
-                    form.reset();
+                    window.location.reload();
                 } else {
                     alert('❌ ' + res.message);
                 }
