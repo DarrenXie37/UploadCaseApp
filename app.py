@@ -22,6 +22,11 @@ UPLOAD_STATUSES = frozenset({
     '失蹤報案', '失蹤撤尋', 'YouBike', '寵物', '非道路事故',
     '失車(遺失、發還)', '其他案類'
 })
+PROTECTION_ORDER_CASE_TYPES = {
+    '暫時': '保護令聲請(暫時)',
+    '通常': '保護令聲請(通常)',
+    '緊急': '保護令聲請(緊急)',
+}
 WINDOWS_INVALID_FILENAME_REPLACEMENTS = str.maketrans({
     '<': '＜',
     '>': '＞',
@@ -35,6 +40,10 @@ WINDOWS_INVALID_FILENAME_REPLACEMENTS = str.maketrans({
 })
 MAX_CASE_NAME_LENGTH = 240
 UPLOAD_LOCK = threading.Lock()
+
+
+class SerialNumberExhaustedError(Exception):
+    pass
 
 
 def sanitize_case_name(value):
@@ -94,7 +103,7 @@ logging.info("外接硬碟 Z: 已掛載，程式繼續執行。")
 def ensure_year_db(year_folder, roc_year):  
     db_name = f"{roc_year}年案件資料庫.accdb"
     db_path = os.path.join(UPLOAD_ROOT, year_folder, db_name)
-    template_db = os.path.join(os.path.dirname(__file__), 'data', '範本資料庫.accdb')
+    template_db = os.path.join(os.path.dirname(__file__), 'templates', '範本資料庫.accdb')
     if not os.path.exists(os.path.join(UPLOAD_ROOT, year_folder)):
         os.makedirs(os.path.join(UPLOAD_ROOT, year_folder))
     if not os.path.exists(db_path):
@@ -112,16 +121,16 @@ def insert_case_to_db(db_path, row):
         cursor = conn.cursor()
         cursor.execute("""
             INSERT INTO [案件清冊] (
-                所存序號, [受理/破獲日期], 案類, 案件狀態, 案名, 婦幼案件, 失車案件, [被害(報案)人], [嫌疑(相對)人], [關係(被協尋)人],
+                所存序號, [受理/破獲日期], 案類, 案件狀態, 案名, 婦幼案件, 聲請保護令, 失車案件, [被害(報案)人], [嫌疑(相對)人], [關係(被協尋)人],
                 主辦人, 協辦人, 地點, 上傳時間, 檔案名稱, 備註
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, row)
         conn.commit()
     finally:
         conn.close()
 
-def get_next_serial_num(db_path, roc_year):
-    """取得新流水號（固定表名：案件清冊）"""
+def get_next_serial_num(db_path, roc_year, month):
+    """取得指定月份的下一個三位流水號。"""
     ACCESS_CONN_STR = (
         r"DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};"
         f"DBQ={db_path};"
@@ -129,17 +138,21 @@ def get_next_serial_num(db_path, roc_year):
     conn = pyodbc.connect(ACCESS_CONN_STR)
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT MAX(所存序號) FROM [案件清冊] WHERE 所存序號 LIKE ?", (f"{roc_year}%",))
-        result = cursor.fetchone()
+        first_serial = int(roc_year) * 100000 + int(month) * 1000 + 1
+        last_serial = first_serial + 998
+        cursor.execute(
+            "SELECT 所存序號 FROM [案件清冊] WHERE 所存序號 BETWEEN ? AND ?",
+            (first_serial, last_serial)
+        )
+        sequences = [int(row[0]) % 1000 for row in cursor.fetchall()]
     finally:
         conn.close()
-    if result and result[0]:
-        sn_str = str(int(result[0]))
-        max_sn = int(sn_str[3:]) if len(sn_str) > 3 else 0
-        next_sn = max_sn + 1
-    else:
-        next_sn = 1
-    return f"{roc_year}{next_sn:04d}"
+    next_sequence = max(sequences, default=0) + 1
+    if next_sequence > 999:
+        raise SerialNumberExhaustedError(
+            f"民國{roc_year}年{month}月所存序號已達999筆上限"
+        )
+    return f"{roc_year}{int(month):02d}{next_sequence:03d}"
 
 
 def get_case_file_link(db_path, serial_num):
@@ -164,10 +177,35 @@ def get_upload_staging_root():
     return os.path.join(UPLOAD_ROOT, '.staging')
 
 
+def hide_windows_directory(path):
+    if os.name != 'nt':
+        return
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    get_file_attributes = kernel32.GetFileAttributesW
+    get_file_attributes.argtypes = [wintypes.LPCWSTR]
+    get_file_attributes.restype = wintypes.DWORD
+    set_file_attributes = kernel32.SetFileAttributesW
+    set_file_attributes.argtypes = [wintypes.LPCWSTR, wintypes.DWORD]
+    set_file_attributes.restype = wintypes.BOOL
+
+    attributes = get_file_attributes(path)
+    if attributes == 0xFFFFFFFF:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if attributes & 0x2:
+        return
+    if not set_file_attributes(path, attributes | 0x2):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 @contextmanager
 def upload_lock():
     staging_root = get_upload_staging_root()
     os.makedirs(staging_root, exist_ok=True)
+    hide_windows_directory(staging_root)
     lock_path = os.path.join(staging_root, '.upload.lock')
     with UPLOAD_LOCK:
         with open(lock_path, 'a+b') as lock_file:
@@ -359,11 +397,13 @@ def store_upload_with_recovery(year_folder, roc_year, dest_folder,
             file_link = f"{file_name_only} #{file_rel_path}#"
             manifest['file_link'] = file_link
             manifest['state'] = 'staged'
-            row[14] = file_link
+            row[15] = file_link
             write_upload_manifest(job_dir, manifest)
 
             for _ in range(10):
-                serial_num = get_next_serial_num(db_path, roc_year)
+                serial_num = get_next_serial_num(
+                    db_path, roc_year, row[1][5:7]
+                )
                 manifest['serial_num'] = serial_num
                 manifest['state'] = 'db_pending'
                 row[0] = serial_num
@@ -441,9 +481,16 @@ def log_upload_audit(response):
 
 @app.route('/')
 def index():
-    with open(os.path.join(os.path.dirname(__file__),'data', 'case_types.json'), encoding='utf-8') as f:
+    data_dir = os.path.join(os.path.dirname(__file__), 'data')
+    with open(os.path.join(data_dir, 'case_types.json'), encoding='utf-8') as f:
         case_types = json.load(f)
-    return render_template('upload.html', case_types=case_types)
+    with open(os.path.join(data_dir, 'messages.json'), encoding='utf-8') as f:
+        messages = json.load(f)
+    return render_template(
+        'upload.html',
+        case_types=case_types,
+        messages=messages
+    )
 
 @app.route('/upload', methods=['POST'])
 def upload():
@@ -472,6 +519,11 @@ def upload():
         )
     except ValueError:
         return jsonify({'success': False, 'message': '日期無效，請重新選擇日期'})
+    if date < '1160101':
+        return jsonify({
+            'success': False,
+            'message': '本新版系統自民國116年1月1日起啟用，僅接受該日起之案件日期，有上傳先前年度案件請聯絡管理人。'
+        })
 
     files = [
         uploaded_file
@@ -491,6 +543,30 @@ def upload():
             return jsonify({'success': False, 'message': '檔案內容不是有效的 PDF'})
 
     case_types = request.form.getlist('case_type')
+    is_protection_order = data.get('protection_order') == 'True'
+    is_protection_order_notice = data.get('protection_order_notice') == 'True'
+    is_protection_order_recorded = (
+        is_protection_order or is_protection_order_notice
+    )
+    protection_order_type = data.get('protection_order_type', '')
+    protection_order_required = is_protection_order or is_protection_order_notice
+    expected_protection_order_case_type = PROTECTION_ORDER_CASE_TYPES.get(
+        protection_order_type
+    )
+    if is_protection_order and status not in ('受理', '破獲'):
+        return jsonify({'success': False, 'message': '此案件狀態不可勾選聲請保護令'})
+    if is_protection_order_notice and status != '職權通報':
+        return jsonify({'success': False, 'message': '職權通報聲請保護令狀態無效'})
+    if protection_order_required:
+        if expected_protection_order_case_type is None:
+            return jsonify({'success': False, 'message': '請選擇所聲請保護令種類'})
+        if expected_protection_order_case_type not in case_types:
+            return jsonify({
+                'success': False,
+                'message': f'案類必須包含「{expected_protection_order_case_type}」'
+            })
+    elif protection_order_type:
+        return jsonify({'success': False, 'message': '目前案件不適用保護令種類'})
 
     victim = data['victim']
     suspect = data.get('suspect', '')
@@ -551,7 +627,14 @@ def upload():
         sub_folder = '報案' if status == '失蹤報案' else '失蹤撤尋'
     elif status in ['申訴受理', '申訴破獲', '職權通報']:
         folder_status = '婦幼案類'
-        sub_folder = status
+        if status == '職權通報':
+            sub_folder = (
+                '職權通報(有聲請保護令)'
+                if is_protection_order_notice
+                else '職權通報(無聲請保護令)'
+            )
+        else:
+            sub_folder = status
     elif status in ['受理', '破獲']:
         folder_status = '刑案、社維'
         sub_folder = status
@@ -622,6 +705,7 @@ def upload():
         status,
         case_type,
         is_women_child,
+        is_protection_order_recorded,
         is_car,
         victim,
         suspect,
@@ -644,6 +728,12 @@ def upload():
             year_row
         )
         g.upload_audit['serial_num'] = year_row[0]
+    except SerialNumberExhaustedError as error:
+        logging.error("案件上傳序號已達上限：%s", error)
+        return jsonify({
+            'success': False,
+            'message': '本月份所存序號已達999筆上限，請聯絡管理員'
+        }), 409
     except Exception:
         logging.exception("案件上傳處理失敗")
         return jsonify({
@@ -653,14 +743,13 @@ def upload():
 
     return jsonify({
         'success': True,
-        'message': f'共 {uploaded_count} 個 PDF 上傳成功!!'
+        'message': f'共 {uploaded_count} 個 PDF 上傳成功!! 所存序號:{year_row[0]}'
     })
 
 if __name__ == '__main__':
     try:
         recover_pending_uploads()
         host_ip = get_local_ip()
-        # host_ip = "127.0.0.1"
         app.run(debug=False, host=host_ip, port=5000)
     except Exception as e:
         logging.error(f"發生未預期錯誤: {e}", exc_info=True)

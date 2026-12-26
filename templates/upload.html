@@ -61,7 +61,7 @@
         .radio-row {
             display: flex;
             justify-content: center;
-            gap: 10px;
+            gap: 5px;
             margin-bottom: 0;
         }
         fieldset.radio-group {
@@ -89,6 +89,24 @@
             margin-left: 0;
             text-align: center;
             gap: 2px;
+        }
+        .protection-order-radio-label {
+            align-items: flex-start;
+            text-align: left;
+        }
+        .protection-order-radio-label span {
+            text-align: left;
+        }
+        .protection-order-radio-label input[type="radio"] {
+            transform: translateY(10px);
+        }
+        #protection-order-type-options {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 10px;
+        }
+        #protection-order-type-options .radio-label {
+            margin: 0;
         }
         .center-checkbox-label {
             display: flex;
@@ -226,19 +244,23 @@
                 <label class="radio-label"><input type="radio" name="status" value="受理" required>發生</label>
                 <label class="radio-label"><input type="radio" name="status" value="破獲">破獲</label>
                 <div style="display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 10px;">
+                    <label for="protection_order" class="center-checkbox-label">
+                        <input type="checkbox" name="protection_order" id="protection_order" disabled>聲請保護令
+                    </label>
                     <label for="is_women_child" class="center-checkbox-label">
-                        <input type="checkbox" name="is_women_child" id="is_women_child" value="V">涉及婦幼案件
+                        <input type="checkbox" name="is_women_child" id="is_women_child" value="V" disabled>涉及婦幼案件
                     </label>
                     <label for="is_car" class="center-checkbox-label">
-                        <input type="checkbox" name="is_car" id="is_car" value="V">涉及車輛案件
+                        <input type="checkbox" name="is_car" id="is_car" value="V" disabled>涉及車輛案件
                     </label>
                 </div>
             </fieldset>
             <fieldset class="radio-group">
                 <legend>婦幼案類：</legend>
-                <label class="radio-label"><input type="radio" name="status" value="申訴受理"> 申訴受理</label>
-                <label class="radio-label"><input type="radio" name="status" value="申訴破獲"> 申訴破獲</label>
-                <label class="radio-label"><input type="radio" name="status" value="職權通報"> 職權通報</label>
+                <label class="radio-label"><input type="radio" name="status" value="申訴受理"> 性騷申訴受理</label>
+                <label class="radio-label"><input type="radio" name="status" value="申訴破獲"> 性騷申訴破獲</label>
+                <label class="radio-label protection-order-radio-label"><input type="radio" name="status" value="職權通報"><span>職權通報<br>(無聲請保護令)</span></label>
+                <label class="radio-label protection-order-radio-label"><input type="radio" name="status" id="protection_order_notice_yes" value="職權通報" data-has-protection-order="true"><span>職權通報<br>(有聲請保護令)</span></label>
             </fieldset>
             <fieldset class="radio-group">
                 <legend>失蹤案類：</legend>
@@ -255,10 +277,10 @@
             </fieldset>
         </div>
 
-        <label class="text" style="display:block;">⚠️婦幼案件若有開案管勾選「刑案/社維」，並請勾選「涉及婦幼案件」；沒開案管的婦幼案件請勾選「婦幼案類」</label>
-        <label class="text" style="display:block;">⚠️失車涉及刑案請勾選「刑案/社維」及「涉及車輛案件」的選項，單純遺失的受理或發還則勾選「其他案類」的「失車(遺失、發還)」</label>
+        <label class="text" style="display:block;">{{ messages.message_1 }}</label>
+        <label class="text" style="display:block;">{{ messages.message_2 }}</label>
         <label for="date" data-required="*">受理 / 破獲日期</label>
-        <input type="date" id="date_picker" required style="margin-bottom:10px;" min="2000-01-01">
+        <input type="date" id="date_picker" required style="margin-bottom:10px;" min="2026-01-01">
         <input type="hidden" name="date" id="date" required>
 
         <label for="victim" data-required="*">報案(被害)人</label>
@@ -270,6 +292,15 @@
 
         <label for="relation_person">關係(被協尋)人</label>
         <input type="text" name="relation_person">
+
+        <div id="protection-order-type-section" hidden>
+            <label for="protection_order_type_temporary" id="protection-order-type-label" data-required="">所聲請保護令種類：</label>
+            <div id="protection-order-type-options">
+                <label class="radio-label"><input type="radio" name="protection_order_type" id="protection_order_type_temporary" value="暫時">暫時</label>
+                <label class="radio-label"><input type="radio" name="protection_order_type" value="通常">通常</label>
+                <label class="radio-label"><input type="radio" name="protection_order_type" value="緊急">緊急</label>
+            </div>
+        </div>
 
         <label for="case_type">案類：</label>
         <select id="case_type" name="case_type" class="chosen-select" multiple data-placeholder="請選擇案類">
@@ -316,6 +347,63 @@
         const locationInput = document.getElementById('location');
         const fixedLocationCheckbox = document.getElementById('fixed_location');
         const fixedLocationValue = '臺北市大安區和平東路一段143號';
+        const protectionOrderCheckbox = document.getElementById('protection_order');
+        const protectionOrderNoticeRadio = document.getElementById('protection_order_notice_yes');
+        const protectionOrderTypeSection = document.getElementById('protection-order-type-section');
+        const protectionOrderTypeLabel = document.getElementById('protection-order-type-label');
+        const protectionOrderCaseTypeByKind = {
+            '暫時': '保護令聲請(暫時)',
+            '通常': '保護令聲請(通常)',
+            '緊急': '保護令聲請(緊急)'
+        };
+        let autoAddedProtectionOrderCaseType = null;
+
+        function updateProtectionOrderTypeVisibility() {
+            const isRequired = protectionOrderCheckbox.checked || protectionOrderNoticeRadio.checked;
+            protectionOrderTypeSection.hidden = !isRequired;
+            protectionOrderTypeLabel.setAttribute('data-required', isRequired ? '*' : '');
+
+            if (!isRequired) {
+                document.querySelectorAll('input[name="protection_order_type"]').forEach(function(radio) {
+                    radio.checked = false;
+                });
+                if (autoAddedProtectionOrderCaseType) {
+                    const selectedCaseTypes = $('#case_type').val() || [];
+                    $('#case_type').val(
+                        selectedCaseTypes.filter(function(caseType) {
+                            return caseType !== autoAddedProtectionOrderCaseType;
+                        })
+                    ).trigger('chosen:updated');
+                    autoAddedProtectionOrderCaseType = null;
+                }
+            }
+        }
+
+        protectionOrderCheckbox.addEventListener('change', updateProtectionOrderTypeVisibility);
+        document.querySelectorAll('input[name="protection_order_type"]').forEach(function(radio) {
+            radio.addEventListener('change', function() {
+                const caseType = protectionOrderCaseTypeByKind[this.value];
+                let selectedCaseTypes = $('#case_type').val() || [];
+                if (autoAddedProtectionOrderCaseType &&
+                        autoAddedProtectionOrderCaseType !== caseType) {
+                    selectedCaseTypes = selectedCaseTypes.filter(function(selectedCaseType) {
+                        return selectedCaseType !== autoAddedProtectionOrderCaseType;
+                    });
+                }
+                if (!selectedCaseTypes.includes(caseType)) {
+                    selectedCaseTypes.push(caseType);
+                    autoAddedProtectionOrderCaseType = caseType;
+                } else {
+                    autoAddedProtectionOrderCaseType = null;
+                }
+
+                $('#case_type').val(selectedCaseTypes).trigger('chosen:updated');
+                $('#case_type_chosen').removeClass('chosen-readonly');
+                $('#case_type_chosen .chosen-choices, #case_type_chosen .chosen-drop')
+                    .css('pointer-events', '');
+                $('#case_type').removeAttr('tabindex');
+            });
+        });
 
         fixedLocationCheckbox.addEventListener('change', function() {
             if (this.checked) {
@@ -338,13 +426,16 @@
                 // 1. radio 變更時自動取消勾選
                 womenChildCheckbox.checked = false;
                 carCheckbox.checked = false;
+                protectionOrderCheckbox.checked = false;
                 // 2. 只有「發生」「破獲」時啟用，否則 disable
                 if (this.value === '受理' || this.value === '破獲') {
                     womenChildCheckbox.disabled = false;
                     carCheckbox.disabled = false;
+                    protectionOrderCheckbox.disabled = false;
                 } else {
                     womenChildCheckbox.disabled = true;
                     carCheckbox.disabled = true;
+                    protectionOrderCheckbox.disabled = true;
                 }
 
                 // 3. 非道路事故時調整 label 與 disable 欄位
@@ -380,6 +471,7 @@
                     $('#case_type_chosen').removeClass('chosen-readonly');
                     $('#case_type').val([]).trigger("chosen:updated");
                 }
+                updateProtectionOrderTypeVisibility();
             });
         });
 
@@ -476,12 +568,29 @@
             const location = (formData.get('location') || '').trim();
             const dateStr = formData.get('date').trim();
             const caseTypeSelected = formData.getAll('case_type');
+            const protectionOrderType = formData.get('protection_order_type') || '';
+            const isProtectionOrder = protectionOrderCheckbox.checked;
+            const isProtectionOrderNotice = protectionOrderNoticeRadio.checked;
 
             // 取得婦幼案件 checkbox 狀態，轉成布林字串
             const womenChildCheckbox = document.getElementById('is_women_child');
             const carCheckbox = document.getElementById('is_car');
             formData.set('is_women_child', womenChildCheckbox.checked ? 'True' : 'False');
             formData.set('is_car', carCheckbox.checked ? 'True' : 'False');
+            formData.set('protection_order', isProtectionOrder ? 'True' : 'False');
+            formData.set('protection_order_notice', isProtectionOrderNotice ? 'True' : 'False');
+
+            if (isProtectionOrder || isProtectionOrderNotice) {
+                const expectedCaseType = protectionOrderCaseTypeByKind[protectionOrderType];
+                if (!expectedCaseType) {
+                    alert('❌ 請選擇所聲請保護令種類');
+                    return;
+                }
+                if (!caseTypeSelected.includes(expectedCaseType)) {
+                    alert(`❌ 案類必須包含「${expectedCaseType}」`);
+                    return;
+                }
+            }
 
             // 非法字元檢查函式
             function hasInvalidChar(str, fieldName) {
@@ -618,7 +727,10 @@
     <script>
         // 選擇失蹤人口或其他案類時，自動選擇對應案類，並且鎖定
         document.addEventListener("DOMContentLoaded", function() {
-            $(".chosen-select").chosen({width: "100%"});
+            $(".chosen-select").chosen({
+                width: "100%",
+                search_contains: true
+            });
         });
     </script>
     <script>
